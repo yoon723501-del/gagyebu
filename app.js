@@ -292,8 +292,9 @@ V.cal = () => {
     if (!d) return '<div></div>';
     const dt = parseD(d), o = byDay[d], hn = holiday(d), pl = plans(d);
     const cls = ['d', dt.getDay() === 0 ? 'sun' : '', dt.getDay() === 6 ? 'sat' : '', d === t ? 'today' : '', d === ui.sel ? 'sel' : '', hn ? 'hol' : '', dt.getMonth() !== m ? 'out' : ''].join(' ');
+    const cFmt = n => n >= 1e6 ? Math.round(n / 1e4) + '만' : fmt(n);
     return `<button class="${cls}" data-act="day" data-v="${d}" aria-label="${dt.getMonth() + 1}월 ${dt.getDate()}일"><span class="n">${dt.getDate()}</span>${hn ? `<span class="hn">${esc(hn)}</span>` : ''}
-      ${o && o.inc ? `<span class="p money num">+${fmt(o.inc)}</span>` : ''}${o && o.out ? `<span class="o money num">-${fmt(o.out)}</span>` : ''}${pl.length ? `<span class="plan">예정 ${pl.length}</span>` : ''}</button>`;
+      ${o && o.inc ? `<span class="p money num">+${cFmt(o.inc)}</span>` : ''}${o && o.out ? `<span class="o money num">-${cFmt(o.out)}</span>` : ''}${pl.length ? `<span class="plan">예정 ${pl.length}</span>` : ''}</button>`;
   }).join('');
   let listRows, listTitle, planRows = [];
   if (ui.calMode === 'month') {
@@ -314,7 +315,7 @@ V.cal = () => {
   <div class="row between" style="margin-top:14px;flex-wrap:wrap"><div class="seg"><button data-act="calMode" data-v="month" aria-pressed="${ui.calMode === 'month'}">월</button><button data-act="calMode" data-v="week" aria-pressed="${ui.calMode === 'week'}">주</button></div>
    <span class="row small muted">예정 표시 <button class="switch" role="switch" aria-checked="${ui.showPlan}" data-act="showPlan" aria-label="예정 표시"></button></span></div>
   <div class="cal">${WD.map(w => `<div class="wd">${w}</div>`).join('')}${grid}</div>
-  <label class="field"><span class="row" style="position:relative">${icon('search')}<input class="inp" id="q" type="search" placeholder="가게, 분류, 메모로 찾기" value="${esc(ui.q)}" style="margin-left:-36px;padding-left:44px"></span></label>
+  <div style="position:relative;margin-top:14px"><span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);display:flex;color:var(--sub);pointer-events:none">${icon('search')}</span><input class="inp" id="q" type="search" placeholder="가게, 분류, 메모로 찾기" value="${esc(ui.q)}" style="padding-left:46px"></div>
   <div class="sec row between"><h2>${esc(listTitle)}</h2><span class="money num muted">${listRows.length ? '-' + fmt(listRows.filter(r => (r.currency || 'KRW') === 'KRW').reduce((a, r) => a + sign(r) * r.amount, 0)) + '원' : ''}</span></div>
   ${planRows.map(p => `<div class="tx" style="opacity:.65"><span class="dot" style="background:transparent;border:1.5px dashed var(--mute);color:var(--sub)">${icon('repeat')}</span><span class="m"><b>${esc(p.name)} <span class="tag">예정</span></b><span class="small muted">매달 ${esc(p.day)}일 · ${esc(p.category || p.kind)}</span></span><span class="a money num">-${fmt(p.amount)}원</span></div>`).join('')}
   <div class="list">${listRows.length ? grouped(listRows) : planRows.length ? '' : '<div class="empty">이날은 기록이 없어요.</div>'}</div>`;
