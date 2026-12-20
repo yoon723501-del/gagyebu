@@ -106,9 +106,9 @@ nav.tabs button[aria-current=page]{background:var(--card2);color:var(--ink)}
 .kv:last-child{border-bottom:0}
 .field{display:block;margin-top:14px}
 .field>span{display:block;font-size:13px;color:var(--sub);margin-bottom:6px}
-.inp{width:100%;min-height:48px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg2);font-size:16px}
+.inp{width:100%;max-width:100%;min-width:0;display:block;min-height:48px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg2);font-size:16px;-webkit-appearance:none;appearance:none}
 textarea.inp{min-height:80px;resize:vertical}
-.amt{font-size:32px;font-weight:800;border:0;background:none;padding:6px 0;width:100%;letter-spacing:-.02em}
+.amt{font-size:32px;font-weight:800;border:0;background:none;padding:6px 0;flex:1;min-width:0;width:100%;letter-spacing:-.02em}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{padding:8px 13px;border-radius:99px;border:1px solid var(--line);background:var(--bg2);font-size:14px;min-height:38px}
 .chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -116,8 +116,8 @@ textarea.inp{min-height:80px;resize:vertical}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn.danger{color:var(--red)}
 .btns{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:20px}
-.sheet-bg{position:fixed;inset:0;background:rgba(5,10,20,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
-.sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:26px 26px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.sheet-bg{position:fixed;inset:0;background:rgba(5,10,20,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;border-radius:26px 26px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
 .sheet .grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 10px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(104px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:14px;z-index:30;display:flex;gap:14px;align-items:center;font-size:15px;max-width:calc(100% - 40px);box-shadow:var(--shadow)}
 .toast button{color:var(--accent);font-weight:700}
@@ -125,7 +125,7 @@ textarea.inp{min-height:80px;resize:vertical}
 .line-chart{width:100%;height:170px;display:block;margin-top:10px}
 .asset-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--bg2);color:var(--accent)}
 details summary{cursor:pointer;color:var(--sub);font-size:14px;padding:8px 0}
-pre.raw{white-space:pre-wrap;background:var(--bg2);border-radius:12px;padding:12px;font-size:13px;color:var(--sub);margin:0}
+pre.raw{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;background:var(--bg2);border-radius:12px;padding:12px;font-size:13px;color:var(--sub);margin:0}
 .hide-amt .money{filter:blur(9px)}
 svg.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
