@@ -64,6 +64,26 @@ function brandBadge(name, fallbackIc = 'card', size = 38) {
 }
 const isCardPay = pay => /카드|ANNIVERSE|London|LOCA|Toss One|하이패스/i.test(String(pay || '')) && !/통장|은행|머니/i.test(String(pay || ''));
 
+const CAT_ICON = { '식비': '🍽️', '카페·간식': '☕', '편의점·마트': '🛒', '교통·차량': '🚗', '쇼핑': '🛍️', '통신·구독': '📱',
+  '의료·건강': '💊', '문화·여가': '🎬', '생활·주거': '🏠', '술·유흥': '🍺', '데이트비': '💕', '보험': '🛡️',
+  '뷰티·미용': '✂️', '경조·선물': '🎁', '여행·숙박': '✈️', '출장': '💼', '금융': '🏦', '이체': '🔄', '수입': '💰', '기타': '📦' };
+function catIcon(c) {
+  const s = String(c || '');
+  if (CAT_ICON[s]) return CAT_ICON[s];
+  if (/마트|편의점|장보/.test(s)) return '🛒';
+  if (/식|밥|배달|음식/.test(s)) return '🍽️';
+  if (/카페|커피|간식|디저트/.test(s)) return '☕';
+  if (/차|교통|주유|택시/.test(s)) return '🚗';
+  if (/쇼핑|패션|옷/.test(s)) return '🛍️';
+  if (/데이트|연애|커플/.test(s)) return '💕';
+  if (/운동|헬스|크로스핏|골프/.test(s)) return '🏋️';
+  if (/반려|강아지|고양이|펫/.test(s)) return '🐾';
+  if (/교육|공부|책|학습|자기계발/.test(s)) return '📚';
+  if (/육아|아이|자녀/.test(s)) return '👶';
+  if (/보험|금융|은행|대출/.test(s)) return '🏦';
+  if (/여행|숙박|호텔/.test(s)) return '✈️';
+  return '🏷️';
+}
 const CAT_COLOR = { '식비': '#ff7a59', '카페·간식': '#d9915b', '편의점·마트': '#22c55e', '교통·차량': '#3182f6', '쇼핑': '#a855f7', '통신·구독': '#06b6d4',
   '의료·건강': '#f43f5e', '문화·여가': '#f59e0b', '생활·주거': '#94a3b8', '술·유흥': '#ec4899', '데이트비': '#fb7185', '보험': '#6366f1',
   '뷰티·미용': '#e879f9', '경조·선물': '#eab308', '여행·숙박': '#14b8a6', '출장': '#0ea5e9', '금융': '#84cc16', '이체': '#64748b', '수입': '#3b82f6', '기타': '#8b95a1' };
@@ -240,7 +260,7 @@ function txRow(r) {
   const amt = (r.currency || 'KRW') === 'KRW' ? `${r.kind === '수입' || r.kind === '취소' ? '+' : '-'}${fmt(r.amount)}원` : `${esc(r.currency)} ${Number(r.amount).toLocaleString('ko-KR', { maximumFractionDigits: 2 })}`;
   const t = String(r.date).slice(11, 16);
   const tag = r.kind === '취소' ? '<span class="tag">취소</span>' : r.kind === '이체' ? '<span class="tag">이체</span>' : r.merchant === '(가게 모름)' ? '<span class="tag warn">확인 필요</span>' : (r.currency || 'KRW') !== 'KRW' ? '<span class="tag">해외</span>' : '';
-  return `<button class="tx" data-act="edit" data-id="${esc(r.id)}"><span class="dot" style="background:${catColor(r.category)}">${esc([...String(r.category || '기')][0])}</span>
+  return `<button class="tx" data-act="edit" data-id="${esc(r.id)}"><span class="dot" style="background:color-mix(in srgb,${catColor(r.category)} 18%,var(--bg2));font-size:19px">${catIcon(r.category)}</span>
     <span class="m"><b>${esc(r.merchant)}${tag}</b><span class="small muted">${esc(t)} · ${esc(r.category)}${r.payment ? ' · ' + esc(r.payment) : ''}${r.installment && r.installment !== '일시불' ? ' · ' + esc(r.installment) : ''}</span></span>
     <span class="a money num ${r.kind === '수입' || r.kind === '취소' ? 'in' : ''}">${amt}</span></button>`;
 }
@@ -417,7 +437,7 @@ V.stats = () => {
     </div>
   </div>
   <div class="card sec"><h2>카테고리별 지출</h2>${cats.length ? `<div class="donut-wrap">${donut(cats, sm.out)}<div class="legend">${(ui.sAll ? cats : cats.slice(0, 5)).map(([c, v]) =>
-    `<button type="button" class="lr" data-act="statCat" data-v="${esc(c)}"><span class="row" style="gap:10px"><span class="sw" style="background:${catColor(c)}"></span><span>${esc(c)} <span class="muted small">${Math.round(v / sm.out * 100)}%</span></span></span><b class="money num">${won(v)} <span class="muted">›</span></b></button>`
+    `<button type="button" class="lr" data-act="statCat" data-v="${esc(c)}"><span class="row" style="gap:10px"><span class="sw" style="background:${catColor(c)}"></span><span>${catIcon(c)} ${esc(c)} <span class="muted small">${Math.round(v / sm.out * 100)}%</span></span></span><b class="money num">${won(v)} <span class="muted">›</span></b></button>`
   ).join('')}</div>${cats.length > 5 ? `<button type="button" class="btn" style="margin-top:12px;background:none" data-act="statAll">${ui.sAll ? '접기' : '전체 보기'}</button>` : ''}</div>` : '<div class="empty">이 기간에는 지출이 없어요.</div>'}</div>
   <div class="card sec"><h2>기간별 지출</h2><div class="bars6">${six.map((x, i) => `<div class="b ${i === 5 ? 'cur' : ''}"><span class="money num" style="font-size:11px">${x.v >= 1e4 ? Math.round(x.v / 1e4) + '만' : fmt(x.v)}</span><i style="height:${Math.max(3, x.v / mx * 110)}px"></i>${x.q.start.getMonth() + 1}월</div>`).join('')}</div></div>
   ${shops.length ? `<div class="card sec"><h2>많이 쓴 곳</h2>${shops.map(([n, v], i) => `<button type="button" class="kv" style="width:100%;text-align:left" data-act="statShop" data-v="${esc(n)}"><span>${i + 1}. ${esc(n)}</span><b class="money num">${won(v)} ›</b></button>`).join('')}</div>` : ''}
@@ -539,7 +559,7 @@ function openTx(id, preset) {
      <input class="amt num" id="f-amt" inputmode="${foreign ? 'decimal' : 'numeric'}" placeholder="0" value="${t.amount ? (foreign ? esc(t.amount) : fmt(t.amount)) : ''}" aria-label="금액"><span style="font-size:26px;font-weight:700">${foreign ? '' : '원'}</span></div>
     <label class="field"><span>가게·내용</span><input class="inp" id="f-mer" value="${esc(t.merchant === '(가게 모름)' ? '' : t.merchant)}" placeholder="예: 스타벅스" list="dl-mer"></label>
     <datalist id="dl-mer">${Array.from(new Set(S.rows.map(r => r.merchant))).slice(0, 200).map(m => `<option value="${esc(m)}">`).join('')}</datalist>
-    <div class="field"><span>분류</span><div class="chips" id="f-cats">${cats.map(c => `<button type="button" class="chip" data-c="${esc(c)}" aria-pressed="${c === t.category}">${esc(c)}</button>`).join('')}</div></div>
+    <div class="field"><span>분류</span><div class="chips" id="f-cats">${cats.map(c => `<button type="button" class="chip" data-c="${esc(c)}" aria-pressed="${c === t.category}">${catIcon(c)} ${esc(c)}</button>`).join('')}</div></div>
     ${cur && cur.auto ? `<label class="row small" style="margin-top:12px"><input type="checkbox" id="f-learn" style="width:20px;height:20px"> 이 가게는 앞으로도 이 분류로 기록</label>` : ''}
     <label class="field"><span>날짜·시간</span><input class="inp" id="f-date" type="datetime-local" value="${esc(String(t.date).slice(0, 16))}"></label>
     <label class="field"><span>결제수단</span><input class="inp" id="f-pay" value="${esc(t.payment)}" list="dl-pay" placeholder="예: 현대카드"></label>
@@ -730,8 +750,8 @@ function openCats() {
   sheet(`<div class="row between"><h2>내 분류 관리</h2><button class="icon-btn" data-act="close" aria-label="닫기" style="border:0;background:none">${icon('x')}</button></div>
    <p class="small muted" style="margin:8px 0 0">기본 분류 외에 원하는 분류(예: 반려동물, 데이트, 취미)를 추가할 수 있어요.</p>
    <div class="row" style="margin-top:12px"><input class="inp" id="c-new" placeholder="새 분류 이름 (예: 데이트)" style="flex:1"><button class="btn pri" id="c-add" style="width:auto;flex:none">추가</button></div>
-   <div class="field"><span>추가한 분류 (${custom.length}개)</span><div class="chips" id="c-list">${custom.length ? custom.map(c => `<button type="button" class="chip" data-delc="${esc(c)}">${esc(c)} ×</button>`).join('') : '<span class="small muted">아직 추가한 분류가 없어요.</span>'}</div></div>
-   <div class="field"><span>기본 분류</span><div class="chips">${DEFAULT_CATS.map(c => `<span class="chip" style="opacity:.7">${esc(c)}</span>`).join('')}</div></div>`, el => {
+   <div class="field"><span>추가한 분류 (${custom.length}개)</span><div class="chips" id="c-list">${custom.length ? custom.map(c => `<button type="button" class="chip" data-delc="${esc(c)}">${catIcon(c)} ${esc(c)} ×</button>`).join('') : '<span class="small muted">아직 추가한 분류가 없어요.</span>'}</div></div>
+   <div class="field"><span>기본 분류</span><div class="chips">${DEFAULT_CATS.map(c => `<span class="chip" style="opacity:.7">${catIcon(c)} ${esc(c)}</span>`).join('')}</div></div>`, el => {
     const saveCats = async next => {
       S.cats = Array.from(new Set([...DEFAULT_CATS.slice(0, -3), ...next, '이체', '수입', '기타']));
       await saveSettings({ customCats: next }, '분류를 저장했어요');
