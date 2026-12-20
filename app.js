@@ -417,7 +417,20 @@ V.assets = () => {
   <p class="small muted" style="margin:8px 0 0">결제수단을 연결한 통장·카드는 기록된 내역으로 잔액이 저절로 바뀌어요.</p>
   <div class="sec row between" style="flex-wrap:wrap;gap:10px"><h2>자산 변화</h2><div class="seg">${[[6, '6개월'], [12, '1년'], [0, '전체']].map(([v, l]) => `<button data-act="range" data-v="${v}" aria-pressed="${ui.range === v}">${l}</button>`).join('')}</div></div>
   <div class="money">${assets.length ? lineChart(pts) : '<div class="empty">자산을 등록하면 변화가 그려져요.</div>'}</div>
-  <div class="sec">${assets.map(a => `<button class="tx" data-act="asset" data-id="${esc(a.id)}">${brandBadge(a.name + ' ' + (a.link || ''), ASSET_IC[a.type] || 'wallet', 40)}<span class="m"><b>${esc(a.name)}</b><span class="small muted">${esc(a.type)}${a.link ? ' · ' + esc(a.link) + ' 연결' : ''}</span></span><span class="a money num" style="${isDebt(a) ? 'color:var(--red)' : ''}">${isDebt(a) ? '-' : ''}${won(assetValue(a))}</span></button>`).join('')}
+  <div class="sec">${assets.map(a => {
+    let sub = `${esc(a.type)}${a.link ? ' · ' + esc(a.link) + ' 연결' : ''}`;
+    if (a.type === '대출' && (a.rate || a.endDate)) {
+      const parts = [];
+      if (a.rate) parts.push(`연 ${a.rate}%`);
+      if (a.endDate) {
+        const ms = parseD(a.endDate) - new Date();
+        const mo = Math.max(0, Math.round(ms / (30.44 * 864e5)));
+        parts.push(mo > 0 ? `${mo}개월 남음` : '만기 도래');
+      }
+      sub = parts.join(' · ');
+    }
+    return `<button class="tx" data-act="${a.type === '대출' ? 'loan' : 'asset'}" data-id="${esc(a.id)}">${brandBadge(a.name + ' ' + (a.link || ''), ASSET_IC[a.type] || 'wallet', 40)}<span class="m"><b>${esc(a.name)}</b><span class="small muted">${sub}</span></span><span class="a money num" style="${isDebt(a) ? 'color:var(--red)' : ''}">${isDebt(a) ? '-' : ''}${won(assetValue(a))}</span></button>`;
+  }).join('')}
   <button class="task" data-act="asset" style="border-style:dashed;background:none"><span class="ic">${icon('plus')}</span><span style="flex:1"><b>통장·카드·현금 추가</b><span class="small muted">빚(카드값, 대출)까지 넣으면 순자산이 보여요</span></span></button></div>
   <div class="card sec"><div class="row between"><div class="row"><span class="asset-ic">${icon('repeat')}</span><div><h2>반복 이체·고정 지출</h2><div class="small muted">${rec.length}건 · 매달 <span class="money">${won(recSum)}</span></div></div></div><button class="icon-btn" data-act="recur" aria-label="고정 지출 추가">${icon('plus')}</button></div>
    ${rec.slice().sort((a, b) => a.day - b.day).map(r => `<button class="kv" style="width:100%;text-align:left" data-act="recur" data-id="${esc(r.id)}"><span>${esc(r.name)} <span class="small muted">매달 ${esc(r.day)}일</span></span><b class="money num">${won(r.amount)}</b></button>`).join('') || '<p class="small muted" style="margin:12px 0 0">월세, 구독료처럼 매달 나가는 돈을 넣으면 달력에 예정으로 보여요.</p>'}</div>`;
@@ -568,20 +581,85 @@ function openBudget() {
     };
   });
 }
+function openLoan(id) {
+  const a = (S.settings.assets || []).find(x => x.id === id);
+  if (!a) return openAsset(id);
+  const bal = assetValue(a), prin = Number(a.principal) || 0, rate = Number(a.rate) || 0;
+  const now = new Date();
+  let remTxt = '';
+  if (a.endDate) {
+    const mo = Math.max(0, Math.round((parseD(a.endDate) - now) / (30.44 * 864e5)));
+    remTxt = mo > 0 ? `${mo}개월 남음` : '만기 도래';
+  }
+  const estInt = rate ? Math.round(bal * (rate / 100) / 12) : 0;
+  const payDay = Math.min(28, Math.max(1, Number(a.payDay) || 10));
+  let nextD = new Date(now.getFullYear(), now.getMonth(), payDay);
+  if (nextD <= new Date(now.getFullYear(), now.getMonth(), now.getDate())) nextD = new Date(now.getFullYear(), now.getMonth() + 1, payDay);
+  const dLeft = Math.max(0, Math.ceil((nextD - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5));
+  const nextLbl = `${String(nextD.getFullYear()).slice(2)}년 ${nextD.getMonth() + 1}월 ${nextD.getDate()}일`;
+  const paidPct = prin > 0 && prin >= bal ? Math.round(((prin - bal) / prin) * 100) : 0;
+  const kw = String(a.name || '').split(/\s+/)[0].replace(/\(.*$/, '');
+  const hist = sortRows(S.rows.filter(r => {
+    const txt = `${r.merchant || ''} ${r.memo || ''} ${r.category || ''}`;
+    return (kw && kw.length >= 2 && txt.includes(kw)) || (/대출|이자/.test(txt) && r.kind !== '수입');
+  })).slice(0, 8);
+  sheet(`<div class="row between"><div class="row" style="gap:10px">${brandBadge(a.name, 'loan', 34)}<span class="small muted">남은 대출금 | <b style="color:var(--ink)">${esc(a.name)}</b></span></div>
+    <div class="row" style="gap:6px"><button class="small" style="color:var(--accent);font-weight:700;padding:6px 10px" data-act="asset" data-id="${esc(a.id)}">수정</button><button class="icon-btn" data-act="close" aria-label="닫기" style="border:0;background:none;width:36px;height:36px">${icon('x')}</button></div></div>
+   <div class="big money num" style="font-size:34px;margin-top:12px">${fmt(bal)}<small>원</small></div>
+   <div class="loan-pills">
+     ${rate ? `<span class="loan-pill">연 ${esc(rate)}%</span>` : ''}
+     ${remTxt ? `<span class="loan-pill">${esc(remTxt)}</span>` : ''}
+     ${estInt ? `<span class="loan-pill money">월 이자 약 ${won(estInt)}</span>` : ''}
+   </div>
+   ${prin > bal ? `<div style="margin-top:14px"><div class="bar" style="height:8px"><i style="width:${paidPct}%"></i></div><div class="row between small muted" style="margin-top:6px"><span class="money">원금 ${won(prin)}</span><span>${paidPct}% 상환</span></div></div>` : ''}
+   <div class="tl">
+     <div class="tl-item">
+       <span class="tl-dot next"></span>
+       <div class="row" style="gap:8px"><b style="font-size:15px">${esc(nextLbl)}</b><span class="loan-pill" style="padding:2px 8px">D-${dLeft}</span></div>
+       <div class="tl-box row between"><span>상환 예정</span>${estInt ? `<span class="small muted money">예상 이자 약 ${won(estInt)}</span>` : '<span class="small muted">매달 ' + payDay + '일</span>'}</div>
+     </div>
+     ${hist.length ? hist.map(r => {
+       const dt = parseD(r.date);
+       return `<div class="tl-item"><span class="tl-dot"></span>
+         <div class="small muted">${dt.getMonth() + 1}월 ${dt.getDate()}일</div>
+         <button type="button" class="row between" style="width:100%;margin-top:6px;text-align:left" data-act="edit" data-id="${esc(r.id)}">
+           <span><b style="display:block;font-size:15px">${esc(r.merchant || '대출 상환')}</b><span class="small muted">${esc(r.category)}${r.memo ? ' · ' + esc(r.memo) : ''}</span></span>
+           <span style="text-align:right"><b class="money num" style="font-size:16px">-${won(r.amount)}</b></span>
+         </button></div>`;
+     }).join('') : `<div class="tl-item"><span class="tl-dot"></span><div class="small muted">기록된 상환 내역이 아직 없어요.<br>상환 알림이 들어오면 여기에 타임라인으로 쌓여요.</div></div>`}
+   </div>`);
+}
 function openAsset(id) {
-  const list = S.settings.assets || [], a = Object.assign({ id: '', name: '', type: '통장', balance: 0, link: '', since: today() }, list.find(x => x.id === id) || {});
+  const list = S.settings.assets || [], a = Object.assign({ id: '', name: '', type: '통장', balance: 0, link: '', since: today(), rate: '', principal: 0, endDate: '', payDay: 10 }, list.find(x => x.id === id) || {});
   const pays = Array.from(new Set(S.rows.map(r => r.payment).filter(Boolean)));
   sheet(`<div class="row between"><h2>${id ? '자산 고치기' : '자산 추가'}</h2><button class="icon-btn" data-act="close" aria-label="닫기" style="border:0;background:none">${icon('x')}</button></div>
    <div class="field"><span>종류</span><div class="chips">${['통장', '현금', '투자', '카드', '대출'].map(t => `<button type="button" class="chip" data-t="${t}" aria-pressed="${t === a.type}">${t}</button>`).join('')}</div></div>
    <label class="field"><span>이름</span><input class="inp" id="a-name" value="${esc(a.name)}" placeholder="예: 카카오뱅크 통장"></label>
-   <label class="field"><span id="a-bl">${isDebt(a) ? '갚을 돈' : '잔액'} (오늘 기준)</span><input class="inp num" id="a-bal" inputmode="numeric" value="${a.balance ? fmt(a.balance) : ''}" placeholder="0"></label>
+   <label class="field"><span id="a-bl">${isDebt(a) ? '남은 금액' : '잔액'} (오늘 기준)</span><input class="inp num" id="a-bal" inputmode="numeric" value="${a.balance ? fmt(a.balance) : ''}" placeholder="0"></label>
+   <div id="a-loan-box" style="${a.type === '대출' ? '' : 'display:none'}">
+     <div class="hero-tiles" style="margin-top:12px">
+       <label class="field" style="margin-top:0"><span>연 금리 (%)</span><input class="inp num" id="a-rate" inputmode="decimal" value="${esc(a.rate || '')}" placeholder="예: 6.51"></label>
+       <label class="field" style="margin-top:0"><span>매달 상환일</span><input class="inp num" id="a-pday" inputmode="numeric" value="${esc(a.payDay || 10)}" placeholder="10"></label>
+     </div>
+     <label class="field"><span>대출 원금 (선택)</span><input class="inp num" id="a-prin" inputmode="numeric" value="${a.principal ? fmt(a.principal) : ''}" placeholder="예: 10,000,000"></label>
+     <label class="field"><span>만기일 (선택)</span><input class="inp" id="a-end" type="date" value="${esc(a.endDate || '')}"></label>
+   </div>
    <label class="field"><span>연결할 결제수단 (선택)</span><select class="inp" id="a-link"><option value="">연결 안 함</option>${pays.map(p => `<option ${p === a.link ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
    <p class="small muted" style="margin:8px 0 0">연결하면 이 결제수단으로 기록된 지출·입금만큼 잔액이 저절로 바뀌어요.</p>
    <div class="btns">${id ? `<button class="btn danger" id="a-del">삭제</button>` : `<button class="btn" data-act="close">취소</button>`}<button class="btn pri" id="a-save">저장</button></div>`, el => {
-    let type = a.type; moneyInput(el.querySelector('#a-bal'));
-    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { type = b.dataset.t; el.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b)); el.querySelector('#a-bl').textContent = (type === '카드' || type === '대출' ? '갚을 돈' : '잔액') + ' (오늘 기준)'; });
+    let type = a.type; moneyInput(el.querySelector('#a-bal')); moneyInput(el.querySelector('#a-prin'));
+    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
+      type = b.dataset.t;
+      el.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b));
+      el.querySelector('#a-bl').textContent = (type === '카드' || type === '대출' ? '남은 금액' : '잔액') + ' (오늘 기준)';
+      el.querySelector('#a-loan-box').style.display = type === '대출' ? '' : 'none';
+    });
     el.querySelector('#a-save').onclick = () => {
-      const n = { id: a.id || 'a' + Date.now().toString(36), name: el.querySelector('#a-name').value.trim() || type, type, balance: numVal(el.querySelector('#a-bal')), link: el.querySelector('#a-link').value, since: today() };
+      const n = { id: a.id || 'a' + Date.now().toString(36), name: el.querySelector('#a-name').value.trim() || type, type, balance: numVal(el.querySelector('#a-bal')), link: el.querySelector('#a-link').value, since: today(),
+        rate: type === '대출' ? Number(el.querySelector('#a-rate').value) || 0 : 0,
+        principal: type === '대출' ? numVal(el.querySelector('#a-prin')) : 0,
+        endDate: type === '대출' ? el.querySelector('#a-end').value : '',
+        payDay: type === '대출' ? Math.min(28, Math.max(1, Number(el.querySelector('#a-pday').value) || 10)) : 10 };
       const next = list.filter(x => x.id !== n.id).concat([n]); closeSheet(); saveSettings({ assets: next }, '저장했어요');
     };
     const d = el.querySelector('#a-del'); if (d) d.onclick = () => { closeSheet(); saveSettings({ assets: list.filter(x => x.id !== id) }, '삭제했어요'); };
@@ -749,7 +827,7 @@ const A = {
   connect: () => openConnectHelp(),
   goSettings: () => { closeSheet(); A.tab({ dataset: { v: 'settings' } }); },
   hideOnb: () => saveSettings({ onboardingHidden: true }),
-  asset: t => openAsset(t.dataset.id), recur: t => openRecurring(t.dataset.id),
+  asset: t => openAsset(t.dataset.id), loan: t => openLoan(t.dataset.id), recur: t => openRecurring(t.dataset.id),
   range: t => { ui.range = Number(t.dataset.v); render(); },
   hide: () => { ui.hide = !ui.hide; store.set('hide', ui.hide); render(); },
   theme: t => { theme = t.dataset.v; store.set('theme', theme); applyTheme(); render(); },
