@@ -19,7 +19,7 @@
 :root[data-theme=light]{color-scheme:light;--bg:#f3f5f9;--bg2:#eef1f6;--card:#ffffff;--card2:#f2f5fa;--line:#e2e7f0;--ink:#111a2b;--sub:#667189;--mute:#9aa4b7;--accent:#2f6bff;--accent2:#1f55e0;--in:#2f6bff;--red:#e8384a;--sat:#2f6bff;--shadow:0 10px 30px rgba(20,30,60,.12)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow-x:clip}
-body{padding:env(safe-area-inset-top) 0 calc(92px + env(safe-area-inset-bottom));min-height:100vh}
+body{padding:env(safe-area-inset-top) 0 calc(168px + env(safe-area-inset-bottom));min-height:100vh}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
@@ -66,8 +66,8 @@ h2{font-size:19px;margin:0;font-weight:700;letter-spacing:-.02em}
 .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--bg2);color:var(--sub);margin-left:6px;vertical-align:2px}
 .tag.warn{color:var(--warn)}
 .empty{padding:36px 12px;text-align:center;color:var(--sub)}
-.fab{position:fixed;right:max(20px,calc(50% - 300px));bottom:calc(96px + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;box-shadow:0 10px 30px rgba(47,107,255,.45);z-index:5}
-.fab svg{width:30px;height:30px;stroke-width:2.4}
+.fab{position:fixed;right:max(18px,calc(50% - 300px));bottom:calc(92px + env(safe-area-inset-bottom));width:54px;height:54px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;box-shadow:0 8px 24px rgba(47,107,255,.42);z-index:5}
+.fab svg{width:26px;height:26px;stroke-width:2.4}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent,var(--bg) 30%)}
 nav.tabs .in2{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px;box-shadow:var(--shadow)}
 nav.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 5px;border-radius:999px;color:var(--sub);font-size:12px;font-weight:600}
