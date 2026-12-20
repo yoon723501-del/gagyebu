@@ -286,7 +286,7 @@ V.home = () => {
   <div class="top"><div class="pill"><button data-act="pOff" data-v="-1" aria-label="이전 기간">${icon('left')}</button><span class="lbl">${esc(ui.pOff === 0 ? p.name : p.name)}</span><button data-act="pOff" data-v="1" aria-label="다음 기간" ${ui.pOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${icon('right')}</button></div>
   <div class="row" style="gap:8px"><button class="icon-btn" data-act="hide" aria-label="${ui.hide ? '금액 보이기' : '금액 가리기'}">${icon(ui.hide ? 'eyeoff' : 'eye')}</button><button class="icon-btn" data-act="reload" aria-label="새로 고침">${icon('refresh', ui.loading ? 'spin' : '')}</button></div></div>
   <div class="card" style="margin-top:6px">
-    <div class="row between"><span class="small muted">${esc(p.label)} 잔액</span>${ui.pOff === 0 ? `<span class="badge">오늘 ${won(todayOut)}</span>` : ''}</div>
+    <div class="row between"><span class="small muted">${esc(p.label)} 잔액</span>${ui.pOff === 0 ? `<span class="badge money">오늘 ${won(todayOut)}</span>` : ''}</div>
     <div class="big money num">${fmt(sm.inc - sm.out)}<small>원</small></div>
     <div class="hero-tiles">
       <button class="hero-tile" data-act="tab" data-v="stats"><span class="small muted">수입</span><b class="money num in">${won(sm.inc)}</b></button>
@@ -305,6 +305,31 @@ V.home = () => {
   <div class="list" style="margin-top:0">${grouped(prows, 12)}</div></div>`;
 };
 
+function calResultsHtml() {
+  const y = ui.calY, m = ui.calM, dim = new Date(y, m + 1, 0).getDate(), t = today();
+  const plans = d => ui.showPlan && d >= t ? (S.settings.recurring || []).filter(x => Number(x.day) === parseD(d).getDate() || (Number(x.day) > dim && parseD(d).getDate() === dim)) : [];
+  let listRows, listTitle, planRows = [];
+  if (ui.calMode === 'month') {
+    listRows = S.rows.filter(r => String(r.date).slice(0, 10) === ui.sel);
+    const sd = parseD(ui.sel); listTitle = `${sd.getMonth() + 1}월 ${sd.getDate()}일 ${WD[sd.getDay()]}요일`;
+    planRows = plans(ui.sel);
+  } else {
+    const sd = parseD(ui.sel); const wsDate = new Date(sd.getFullYear(), sd.getMonth(), sd.getDate() - sd.getDay());
+    const ws = ymd(wsDate), we = ymd(new Date(wsDate.getTime() + 7 * 864e5));
+    listRows = S.rows.filter(r => inRange(r, ws, we)); listTitle = '이번 주 내역';
+  }
+  const q = ui.q.trim();
+  if (q) {
+    const ql = q.toLowerCase();
+    listRows = S.rows.filter(r => [r.merchant, r.category, r.payment, r.memo].join(' ').toLowerCase().includes(ql));
+    listTitle = `"${q}" 찾은 내역`;
+    planRows = [];
+  }
+  const emptyMsg = q ? '일치하는 내역이 없어요.' : '이날은 기록이 없어요.';
+  return `<div class="sec row between"><h2>${esc(listTitle)}</h2><span class="money num muted">${listRows.length ? '-' + fmt(listRows.filter(r => (r.currency || 'KRW') === 'KRW').reduce((a, r) => a + sign(r) * r.amount, 0)) + '원' : ''}</span></div>
+  ${planRows.map(p => `<div class="tx" style="opacity:.65"><span class="dot" style="background:transparent;border:1.5px dashed var(--mute);color:var(--sub)">${icon('repeat')}</span><span class="m"><b>${esc(p.name)} <span class="tag">예정</span></b><span class="small muted">매달 ${esc(p.day)}일 · ${esc(p.category || p.kind)}</span></span><span class="a money num">-${fmt(p.amount)}원</span></div>`).join('')}
+  <div class="list">${listRows.length ? grouped(listRows) : planRows.length ? '' : `<div class="empty">${emptyMsg}</div>`}</div>`;
+}
 V.cal = () => {
   const y = ui.calY, m = ui.calM;
   const s = ymd(new Date(y, m, 1)), e = ymd(new Date(y, m + 1, 1));
@@ -330,17 +355,6 @@ V.cal = () => {
     return `<button class="${cls}" data-act="day" data-v="${d}" aria-label="${dt.getMonth() + 1}월 ${dt.getDate()}일"><span class="n">${dt.getDate()}</span>${hn ? `<span class="hn">${esc(hn)}</span>` : ''}
       ${o && o.inc ? `<span class="p money num">+${cFmt(o.inc)}</span>` : ''}${o && o.out ? `<span class="o money num">-${cFmt(o.out)}</span>` : ''}${pl.length ? `<span class="plan">예정 ${pl.length}</span>` : ''}</button>`;
   }).join('');
-  let listRows, listTitle, planRows = [];
-  if (ui.calMode === 'month') {
-    listRows = S.rows.filter(r => String(r.date).slice(0, 10) === ui.sel);
-    const sd = parseD(ui.sel); listTitle = `${sd.getMonth() + 1}월 ${sd.getDate()}일 ${WD[sd.getDay()]}요일`;
-    planRows = plans(ui.sel);
-  } else {
-    const ws = cells[0], we = ymd(new Date(parseD(cells[6]).getTime() + 864e5));
-    listRows = S.rows.filter(r => inRange(r, ws, we)); listTitle = '이번 주 내역';
-  }
-  const q = ui.q.trim();
-  if (q) { listRows = S.rows.filter(r => [r.merchant, r.category, r.payment, r.memo].join(' ').includes(q)); listTitle = `"${q}" 찾은 내역`; }
   return `${banner()}
   <div class="top" style="gap:10px"><div class="pill" style="flex:1;justify-content:space-between"><button data-act="calM" data-v="-1" aria-label="이전 달">${icon('left')}</button><span class="lbl">${y}년 ${m + 1}월</span><button data-act="calM" data-v="1" aria-label="다음 달">${icon('right')}</button></div>
    <button class="icon-btn" data-act="today" aria-label="오늘로">${icon('cal')}</button></div>
@@ -350,9 +364,7 @@ V.cal = () => {
    <span class="row small muted">예정 표시 <button class="switch" role="switch" aria-checked="${ui.showPlan}" data-act="showPlan" aria-label="예정 표시"></button></span></div>
   <div class="cal">${WD.map(w => `<div class="wd">${w}</div>`).join('')}${grid}</div>
   <div style="position:relative;margin-top:14px"><span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);display:flex;color:var(--sub);pointer-events:none">${icon('search')}</span><input class="inp" id="q" type="search" placeholder="가게, 분류, 메모로 찾기" value="${esc(ui.q)}" style="padding-left:46px"></div>
-  <div class="sec row between"><h2>${esc(listTitle)}</h2><span class="money num muted">${listRows.length ? '-' + fmt(listRows.filter(r => (r.currency || 'KRW') === 'KRW').reduce((a, r) => a + sign(r) * r.amount, 0)) + '원' : ''}</span></div>
-  ${planRows.map(p => `<div class="tx" style="opacity:.65"><span class="dot" style="background:transparent;border:1.5px dashed var(--mute);color:var(--sub)">${icon('repeat')}</span><span class="m"><b>${esc(p.name)} <span class="tag">예정</span></b><span class="small muted">매달 ${esc(p.day)}일 · ${esc(p.category || p.kind)}</span></span><span class="a money num">-${fmt(p.amount)}원</span></div>`).join('')}
-  <div class="list">${listRows.length ? grouped(listRows) : planRows.length ? '' : '<div class="empty">이날은 기록이 없어요.</div>'}</div>`;
+  <div id="cal-results">${calResultsHtml()}</div>`;
 };
 
 function donut(entries, total) {
@@ -453,7 +465,8 @@ const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
 V.settings = () => {
   const st = S.settings, n = st.notify;
   const pushOn = store.get('pushOn', false);
-  const sw = (k, label, sub) => `<div class="kv"><span>${label}${sub ? `<br><span class="small muted">${sub}</span>` : ''}</span><button class="switch" role="switch" aria-checked="${!!n[k]}" data-act="notif" data-v="${k}" aria-label="${label}"></button></div>`;
+  const demo = isDemo();
+  const sw = (k, label, sub) => `<div class="kv"><span>${label}${sub ? `<br><span class="small muted">${sub}</span>` : ''}</span><button class="switch" role="switch" aria-checked="${demo ? 'false' : !!n[k]}" ${demo ? 'disabled' : ''} data-act="notif" data-v="${k}" aria-label="${label}"></button></div>`;
   let pushState;
   if (isDemo()) pushState = '연결한 뒤에 켤 수 있어요.';
   else if (!('serviceWorker' in navigator) || !('PushManager' in window)) pushState = isIOS() && !standalone() ? 'Safari 공유 버튼 → "홈 화면에 추가" 후, 홈 화면 아이콘으로 열면 켤 수 있어요.' : '이 브라우저는 웹 알림을 지원하지 않아요.';
@@ -464,7 +477,7 @@ V.settings = () => {
    <p class="small muted" style="margin:6px 0 0">${isDemo() ? '지금은 예시 데이터를 보여주고 있어요.' : ui.err ? '연결에 문제가 있어요.' : `연결됨 · 내역 ${S.rows.length}건`}</p>
    <label class="field"><span>스크립트 웹 앱 주소 (…/exec)</span><input class="inp" id="srv" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(cfg.server)}"></label>
    <label class="field"><span>비밀 키 (설정 시트 B2 칸)</span><input class="inp" id="skey" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(cfg.key)}"></label>
-   <div class="btns"><button class="btn" data-act="demo">${cfg.demo || !cfg.server ? '예시 보기 중' : '예시 보기'}</button><button class="btn pri" data-act="connect2">저장하고 연결</button></div>
+   <div class="btns"><button class="btn" data-act="demo" ${demo ? 'disabled' : ''}>${demo ? '예시 보기 중' : '예시 보기'}</button><button class="btn pri" data-act="connect2">저장하고 연결</button></div>
    ${GUIDE_URL ? `<p class="small" style="margin:12px 0 0"><a href="${esc(GUIDE_URL)}" style="color:var(--accent)">설정 방법 보기</a></p>` : ''}</div>
   <div class="card sec"><h2>알림</h2><p class="small muted" style="margin:6px 0 4px">${esc(pushState)}</p>
    ${!isDemo() ? `<div class="btns" style="grid-template-columns:1fr 1fr;margin-top:10px"><button class="btn" data-act="testpush">시험 알림 보내기</button><button class="btn pri" data-act="push">${pushOn ? '알림 다시 연결' : '이 기기에서 알림 켜기'}</button></div>` : ''}
@@ -565,11 +578,12 @@ function openSalary() {
   sheet(`<div class="row between"><h2>월급 등록</h2><button class="icon-btn" data-act="close" aria-label="닫기" style="border:0;background:none">${icon('x')}</button></div>
    <label class="field"><span>한 달 월급(실수령)</span><input class="inp num" id="s-amt" inputmode="numeric" value="${s.amount ? fmt(s.amount) : ''}" placeholder="예: 3,000,000"></label>
    <label class="field"><span>월급날</span><select class="inp" id="s-day">${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${s.day === i + 1 ? 'selected' : ''}>${i + 1}일</option>`).join('')}</select></label>
-   <label class="row small" style="margin-top:14px"><input type="checkbox" id="s-start" ${S.settings.startDay === s.day ? 'checked' : ''} style="width:20px;height:20px"> 월급날부터 한 달로 계산하기</label>
+   <label class="row small" style="margin-top:14px"><input type="checkbox" id="s-start" ${S.settings.startDay === Math.min(28, s.day) ? 'checked' : ''} style="width:20px;height:20px"> 월급날부터 한 달로 계산하기 <span class="muted">(29~31일은 28일 기준)</span></label>
    <div class="btns"><button class="btn" data-act="close">취소</button><button class="btn pri" id="s-save">저장</button></div>`, el => {
     moneyInput(el.querySelector('#s-amt'));
     el.querySelector('#s-save').onclick = () => {
       const amount = numVal(el.querySelector('#s-amt')), day = Number(el.querySelector('#s-day').value);
+      if (!amount) { el.querySelector('#s-amt').focus(); toast('월급 금액을 넣어 주세요'); return; }
       const patch = { salary: { amount, day } }; if (el.querySelector('#s-start').checked) patch.startDay = Math.min(28, day);
       closeSheet(); saveSettings(patch, '월급을 등록했어요');
       if (amount && !S.settings.budget) setTimeout(openBudget, 350);
@@ -707,9 +721,11 @@ function openCats() {
       openCats();
     };
     el.querySelector('#c-add').onclick = () => {
-      const v = el.querySelector('#c-new').value.trim().slice(0, 20);
+      const inp = el.querySelector('#c-new');
+      const v = inp.value.trim().slice(0, 20);
       if (!v) return;
       if (DEFAULT_CATS.includes(v) || custom.includes(v)) { toast('이미 있는 분류예요'); return; }
+      inp.value = '';
       saveCats(custom.concat([v]));
     };
     el.querySelectorAll('[data-delc]').forEach(b => b.onclick = () => saveCats(custom.filter(x => x !== b.dataset.delc)));
@@ -733,7 +749,7 @@ function openRules() {
       try {
         const j = await api('setRule', { keyword, category });
         S.rules = j.rules || Object.assign({}, S.rules, { [keyword]: category });
-        cacheNow(); toast('규칙을 추가했어요'); openRules();
+        cacheNow(); render(); toast('규칙을 추가했어요'); openRules();
       } catch (e) { toast('저장 실패: ' + e.message); }
     };
     el.querySelectorAll('[data-delr]').forEach(b => b.onclick = async () => {
@@ -741,7 +757,7 @@ function openRules() {
       try {
         const j = await api('delRule', { keyword });
         S.rules = j.rules || S.rules; delete S.rules[keyword];
-        cacheNow(); toast('규칙을 삭제했어요'); openRules();
+        cacheNow(); render(); toast('규칙을 삭제했어요'); openRules();
       } catch (e) { toast('삭제 실패: ' + e.message); }
     });
     el.querySelector('#rl-apply').onclick = async () => {
@@ -843,7 +859,7 @@ const A = {
   range: t => { ui.range = Number(t.dataset.v); render(); },
   hide: () => { ui.hide = !ui.hide; store.set('hide', ui.hide); render(); },
   theme: t => { theme = t.dataset.v; store.set('theme', theme); applyTheme(); render(); },
-  notif: t => { const k = t.dataset.v; saveSettings({ notify: Object.assign({}, S.settings.notify, { [k]: !S.settings.notify[k] }) }); },
+  notif: t => { if (isDemo()) { toast('먼저 구글 시트를 연결해 주세요'); return; } const k = t.dataset.v; saveSettings({ notify: Object.assign({}, S.settings.notify, { [k]: !S.settings.notify[k] }) }); },
   push: () => enablePush(),
   testpush: async () => { try { const j = await api('testpush'); toast(j.sent ? '시험 알림을 보냈어요' : '알림 받을 기기가 아직 없어요. 먼저 알림을 켜 주세요'); } catch (e) { toast(e.message); } },
   demo: () => { cfg.demo = true; store.set('cfg', cfg); load(); },
@@ -862,7 +878,13 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t || t.disabled) return;
   const f = A[t.dataset.act]; if (f) f(t, e);
 });
-document.addEventListener('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; render(); } });
+document.addEventListener('input', e => {
+  if (e.target.id === 'q') {
+    ui.q = e.target.value;
+    const box = $('#cal-results');
+    if (box) box.innerHTML = calResultsHtml();
+  }
+});
 document.addEventListener('change', e => { if (e.target.id === 'startDay') saveSettings({ startDay: Number(e.target.value) }, '한 달 시작일을 바꿨어요'); });
 $('#fab').onclick = () => openTx(null);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#layer').innerHTML) closeSheet(); });
