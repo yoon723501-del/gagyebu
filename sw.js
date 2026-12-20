@@ -1,6 +1,6 @@
 /* 내 가계부 서비스 워커: 화면 파일을 저장해 빨리 열고, 웹 알림을 받아 보여줘요. */
-const CACHE = 'gagyebu-v6';
-const FILES = ['./', './index.html', './app.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+const CACHE = 'gagyebu-v7';
+const FILES = ['./', './index.html', './app.js', './manifest.webmanifest', './chagok-icon-180.png', './chagok-icon-192.png', './chagok-icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 // 화면 파일: 새 버전을 먼저 받아 보고, 안 되면 저장해 둔 것
@@ -29,9 +29,9 @@ self.addEventListener('push', e => {
         const j = await r.json(); items = (j && j.items) || [];
       } catch (err) { items = []; }
     }
-    if (!items.length) return self.registration.showNotification('가계부', { body: '새 기록이 있어요. 눌러서 확인해 보세요.', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'gagyebu' });
+    if (!items.length) return self.registration.showNotification('차곡차곡', { body: '새 기록이 있어요. 눌러서 확인해 보세요.', icon: 'chagok-icon-192.png', badge: 'chagok-icon-192.png', tag: 'gagyebu' });
     for (const it of items) {
-      await self.registration.showNotification(String(it.title || '가계부'), { body: String(it.body || ''), icon: 'icon-192.png', badge: 'icon-192.png', tag: 'gb' + it.t, data: { t: it.t } });
+      await self.registration.showNotification(String(it.title || '차곡차곡'), { body: String(it.body || ''), icon: 'chagok-icon-192.png', badge: 'chagok-icon-192.png', tag: 'gb' + it.t, data: { t: it.t } });
     }
     try { cfg.since = items[items.length - 1].t; await idb('readwrite', s => s.put(cfg, 'cfg')); } catch (err) { /* 다음에 다시 */ }
   })());
