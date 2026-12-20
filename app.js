@@ -64,8 +64,9 @@ function brandBadge(name, fallbackIc = 'card', size = 38) {
 }
 const isCardPay = pay => /카드|ANNIVERSE|London|LOCA|Toss One|하이패스/i.test(String(pay || '')) && !/통장|은행|머니/i.test(String(pay || ''));
 
-const CAT_COLOR = { '식비': '#ff7a59', '카페·간식': '#c08457', '편의점·마트': '#30b981', '교통·차량': '#4c8dff', '쇼핑': '#a66bff', '통신·구독': '#20b8cc',
-  '의료·건강': '#ff5d73', '문화·여가': '#f0a531', '생활·주거': '#7c8ba5', '술·유흥': '#e2589a', '이체': '#5d6a83', '수입': '#3b82f6', '기타': '#8f9bb3' };
+const CAT_COLOR = { '식비': '#ff7a59', '카페·간식': '#d9915b', '편의점·마트': '#22c55e', '교통·차량': '#3182f6', '쇼핑': '#a855f7', '통신·구독': '#06b6d4',
+  '의료·건강': '#f43f5e', '문화·여가': '#f59e0b', '생활·주거': '#94a3b8', '술·유흥': '#ec4899', '데이트비': '#fb7185', '보험': '#6366f1',
+  '뷰티·미용': '#e879f9', '경조·선물': '#eab308', '여행·숙박': '#14b8a6', '출장': '#0ea5e9', '금융': '#84cc16', '이체': '#64748b', '수입': '#3b82f6', '기타': '#8b95a1' };
 const catColor = c => CAT_COLOR[c] || ['#6f7cff', '#3fb5a3', '#e07b39', '#c25bd6', '#58a55c'][[...String(c)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 5];
 const DEFAULT_CATS = ['식비', '카페·간식', '편의점·마트', '교통·차량', '쇼핑', '통신·구독', '의료·건강', '문화·여가', '생활·주거', '술·유흥', '이체', '수입', '기타'];
 const DEFAULT_SETTINGS = { startDay: 1, salary: { amount: 0, day: 25 }, budget: 0, catBudgets: {}, customCats: [], assets: [], recurring: [], notify: { each: true, budget: true, nightly: true }, onboardingHidden: false };
@@ -377,7 +378,14 @@ function donut(entries, total) {
     <text x="75" y="72" text-anchor="middle" fill="var(--sub)" font-size="12">지출</text><text x="75" y="92" text-anchor="middle" fill="var(--ink)" font-size="16" font-weight="700" class="money">${total >= 1e6 ? (total / 1e4).toFixed(0) + '만' : fmt(total)}</text></svg>`;
 }
 V.stats = () => {
-  const p = periodRange(ui.sOff), sm = sums(p.s, p.e), prev = periodRange(ui.sOff - 1), pm = sums(prev.s, prev.e), st = S.settings;
+  const p = periodRange(ui.sOff), sm = sums(p.s, p.e), prev = periodRange(ui.sOff - 1), st = S.settings;
+  let prevEnd = prev.e, cmpLabel = '지난 기간보다';
+  if (ui.sOff === 0) {
+    const elapsed = Math.max(1, Math.min(prev.days, Math.floor((new Date() - p.start) / 864e5) + 1));
+    prevEnd = ymd(new Date(prev.start.getFullYear(), prev.start.getMonth(), prev.start.getDate() + elapsed));
+    cmpLabel = '지난달 같은 날까지보다';
+  }
+  const pm = sums(prev.s, prevEnd);
   const cats = Object.entries(sm.cats).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const diff = sm.out - pm.out;
   const six = [-5, -4, -3, -2, -1, 0].map(k => { const q = periodRange(ui.sOff + k); return { q, v: sums(q.s, q.e).out }; });
@@ -389,10 +397,11 @@ V.stats = () => {
   const totalDebt = assets.filter(a => isDebt(a)).reduce((s, a) => s + assetValue(a), 0);
   const net = totalAsset - totalDebt;
   const cardSpend = pays.filter(([n]) => isCardPay(n)).reduce((s, [, v]) => s + v, 0);
+  const shortWon = n => n >= 1e4 && n % 1e4 === 0 ? (n / 1e4) + '만' : won(n);
   return `${banner()}
   <div class="top"><div class="pill" style="flex:1;justify-content:space-between"><button data-act="sOff" data-v="-1" aria-label="이전 기간">${icon('left')}</button><span class="lbl">${esc(p.name)}</span><button data-act="sOff" data-v="1" aria-label="다음 기간" ${ui.sOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${icon('right')}</button></div></div>
   <div class="muted" style="margin-top:12px">${esc(p.label)} 지출</div><div class="big money num">${fmt(sm.out)}<small>원</small></div>
-  <p class="muted" style="margin:6px 0 0">${pm.out ? (diff > 0 ? `지난 기간보다 <b class="money" style="color:var(--red)">${won(diff)}</b> 더 썼어요` : diff < 0 ? `지난 기간보다 <b class="money" style="color:var(--good)">${won(-diff)}</b> 덜 썼어요` : '지난 기간과 같아요') : '지난 기간 기록이 없어요'}</p>
+  <p class="muted" style="margin:6px 0 0">${pm.out ? (diff > 0 ? `${cmpLabel} <b class="money" style="color:var(--red)">${won(diff)}</b> 더 썼어요` : diff < 0 ? `${cmpLabel} <b class="money" style="color:var(--good)">${won(-diff)}</b> 덜 썼어요` : `${cmpLabel} 같아요`) : `${ui.sOff === 0 ? '지난달 같은 기간' : '지난 기간'} 기록이 없어요`}</p>
   <div class="card sec">
     <div class="row between"><h2>순자산 · 카드값</h2><button class="small" style="color:var(--accent);font-weight:600" data-act="tab" data-v="assets">자산 보기 ›</button></div>
     <div style="margin-top:10px"><span class="small muted">현재 순자산</span><div class="money num" style="font-size:26px;font-weight:800;letter-spacing:-.03em;color:${net < 0 ? 'var(--red)' : 'var(--ink)'}">${won(net)}</div></div>
@@ -402,8 +411,9 @@ V.stats = () => {
     </div>
   </div>
   <div class="card sec"><div class="row between"><h2>분류별</h2><span class="small muted">누르면 내역 보기</span></div>${cats.length ? `<div class="donut" style="margin-top:12px">${donut(cats, sm.out)}<div class="legend">${cats.map(([c, v]) => {
-    const b = Number((st.catBudgets || {})[c]) || 0;
-    return `<button type="button" class="lr" style="width:100%;text-align:left" data-act="statCat" data-v="${esc(c)}"><span class="sw" style="background:${catColor(c)}"></span><span>${esc(c)} <span class="muted small">${Math.round(v / sm.out * 100)}%</span></span><b class="money num">${won(v)} ›</b></button>${b ? `<div class="bar ${v / b >= 1 ? 'over' : v / b >= .8 ? 'near' : ''}" style="margin:0 0 6px 20px;height:5px"><i style="width:${Math.min(100, v / b * 100)}%"></i></div>` : ''}`;
+    const b = Number((st.catBudgets || {})[c]) || 0, bp = b ? Math.round(v / b * 100) : 0;
+    const bCls = bp >= 100 ? 'over' : bp >= 80 ? 'near' : '';
+    return `<button type="button" class="lr" style="width:100%;text-align:left" data-act="statCat" data-v="${esc(c)}"><span class="sw" style="background:${catColor(c)}"></span><span>${esc(c)} <span class="muted small">${Math.round(v / sm.out * 100)}%</span></span><b class="money num">${won(v)} ›</b></button>${b ? `<div style="margin:-2px 0 8px 20px"><div class="bar ${bCls}" style="height:6px"><i style="width:${Math.min(100, bp)}%"></i></div><div class="small muted money" style="font-size:11px;margin-top:3px">예산 ${shortWon(b)} 중 <b style="color:${bp >= 100 ? 'var(--red)' : bp >= 80 ? 'var(--warn)' : 'var(--sub)'}">${bp}%</b></div></div>` : ''}`;
   }).join('')}</div></div>` : '<div class="empty">이 기간에는 지출이 없어요.</div>'}</div>
   <div class="card sec"><h2>기간별 지출</h2><div class="bars6">${six.map((x, i) => `<div class="b ${i === 5 ? 'cur' : ''}"><span class="money num" style="font-size:11px">${x.v >= 1e4 ? Math.round(x.v / 1e4) + '만' : fmt(x.v)}</span><i style="height:${Math.max(3, x.v / mx * 110)}px"></i>${x.q.start.getMonth() + 1}월</div>`).join('')}</div></div>
   ${shops.length ? `<div class="card sec"><h2>많이 쓴 곳</h2>${shops.map(([n, v], i) => `<button type="button" class="kv" style="width:100%;text-align:left" data-act="statShop" data-v="${esc(n)}"><span>${i + 1}. ${esc(n)}</span><b class="money num">${won(v)} ›</b></button>`).join('')}</div>` : ''}
