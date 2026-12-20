@@ -229,7 +229,7 @@ function render() {
   if (focused) { const f = document.getElementById(focused); if (f) f.focus(); }
   $('#tabs').hidden = false;
   $('#tabs .in2').innerHTML = TABS.map(([id, n, ic]) => `<button data-act="tab" data-v="${id}" ${ui.tab === id ? 'aria-current="page"' : ''}>${icon(ic)}${n}</button>`).join('');
-  $('#fab').hidden = !['home', 'cal'].includes(ui.tab);
+  $('#fab').hidden = true;
 }
 const banner = () => (isDemo() ? `<div class="banner">예시 데이터로 보는 미리보기예요. 설정에서 내 구글 시트 주소를 넣으면 진짜 내역이 보여요.</div>` : '') +
   (ui.err ? `<div class="banner">${esc(ui.err)} <button data-act="reload" style="color:var(--accent);font-weight:700;margin-left:6px">다시 시도</button></div>` : '');
@@ -272,6 +272,9 @@ V.home = () => {
   const firstOpen = tasks.findIndex(t => !t[4]);
   const unknown = prows.filter(r => r.merchant === '(가게 모름)');
   const todayOut = prows.filter(r => String(r.date).slice(0, 10) === today() && (r.currency || 'KRW') === 'KRW').reduce((a, r) => a + sign(r) * (Number(r.amount) || 0), 0);
+  const cardOut = Object.entries(sm.pays).filter(([n]) => isCardPay(n)).reduce((s, [, v]) => s + v, 0);
+  const cashOut = Math.max(0, sm.out - cardOut);
+  const nextTask = firstOpen >= 0 ? tasks[firstOpen] : null;
   let budget = '';
   if (st.budget > 0 && ui.pOff === 0) {
     const used = sm.out / st.budget, pct = Math.round(used * 100), left = st.budget - sm.out;
@@ -283,8 +286,8 @@ V.home = () => {
       <div class="row between small" style="margin-top:10px"><span class="muted money">예산 ${won(st.budget)}</span><span class="money" style="font-weight:600;color:${left > 0 ? 'var(--accent)' : 'var(--red)'}">${left > 0 ? `하루 ${won(left / daysLeft)} 가능` : `${daysLeft}일 남음`}</span></div></div>`;
   }
   return `${banner()}
-  <div class="top"><div class="pill"><button data-act="pOff" data-v="-1" aria-label="이전 기간">${icon('left')}</button><span class="lbl">${esc(ui.pOff === 0 ? p.name : p.name)}</span><button data-act="pOff" data-v="1" aria-label="다음 기간" ${ui.pOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${icon('right')}</button></div>
-  <div class="row" style="gap:8px"><button class="icon-btn" data-act="hide" aria-label="${ui.hide ? '금액 보이기' : '금액 가리기'}">${icon(ui.hide ? 'eyeoff' : 'eye')}</button><button class="icon-btn" data-act="reload" aria-label="새로 고침">${icon('refresh', ui.loading ? 'spin' : '')}</button></div></div>
+  <div class="top"><div class="pill"><button data-act="pOff" data-v="-1" aria-label="이전 기간">${icon('left')}</button><span class="lbl">${esc(p.name)}</span><button data-act="pOff" data-v="1" aria-label="다음 기간" ${ui.pOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${icon('right')}</button></div>
+  <div class="row" style="gap:8px"><button class="icon-btn pri" data-act="addTx" aria-label="내역 추가">${icon('plus')}</button><button class="icon-btn" data-act="hide" aria-label="${ui.hide ? '금액 보이기' : '금액 가리기'}">${icon(ui.hide ? 'eyeoff' : 'eye')}</button><button class="icon-btn" data-act="reload" aria-label="새로 고침">${icon('refresh', ui.loading ? 'spin' : '')}</button></div></div>
   <div class="card" style="margin-top:6px">
     <div class="row between"><span class="small muted">${esc(p.label)} 잔액</span>${ui.pOff === 0 ? `<span class="badge money">오늘 ${won(todayOut)}</span>` : ''}</div>
     <div class="big money num">${fmt(sm.inc - sm.out)}<small>원</small></div>
@@ -292,14 +295,12 @@ V.home = () => {
       <button class="hero-tile" data-act="tab" data-v="stats"><span class="small muted">수입</span><b class="money num in">${won(sm.inc)}</b></button>
       <button class="hero-tile" data-act="tab" data-v="stats"><span class="small muted">지출</span><b class="money num">${won(sm.out)}</b></button>
     </div>
-    ${sm.xfer ? `<p class="small muted" style="margin:12px 0 0">이체 ${won(sm.xfer)}은 합계에서 제외돼요</p>` : ''}
+    ${sm.out > 0 ? `<div class="small muted money num" style="margin-top:10px">카드 <b style="color:var(--ink)">${won(cardOut)}</b> · 통장·현금 <b style="color:var(--ink)">${won(cashOut)}</b></div>` : ''}
+    ${sm.xfer ? `<p class="small muted" style="margin:6px 0 0">이체 ${won(sm.xfer)}은 합계에서 제외돼요</p>` : ''}
     ${sm.foreign.length ? `<p class="small muted" style="margin:6px 0 0">해외 결제 ${sm.foreign.length}건은 원화 확정 후 수정해 주세요</p>` : ''}
   </div>
   ${budget}
-  ${!st.onboardingHidden && doneN < 3 ? `<div class="card sec"><div class="row between"><div><h2>처음 할 일 <span style="color:var(--accent)">${doneN}/3</span></h2><div class="small muted">세 가지를 마치면 이 카드는 사라져요</div></div>
-    <button class="icon-btn" style="border:0;background:none" data-act="hideOnb" aria-label="닫기">${icon('x')}</button></div>
-    <div class="bar" style="margin:14px 0 4px"><i style="width:${doneN / 3 * 100}%"></i></div>
-    ${tasks.map((t, i) => `<button class="task ${t[4] ? 'done' : i === firstOpen ? 'on' : ''}" data-act="${t[0]}"><span class="ic">${icon(t[3])}</span><span style="flex:1"><b>${t[4] ? '✓ ' : ''}${t[1]}</b><span class="small muted">${t[2]}</span></span>${icon('right')}</button>`).join('')}</div>` : ''}
+  ${!st.onboardingHidden && nextTask ? `<div class="card sec row between" style="padding:12px 14px;gap:10px"><button class="row" style="flex:1;text-align:left;gap:10px" data-act="${nextTask[0]}"><span class="badge">${doneN}/3</span><span style="font-size:14px;font-weight:700">${nextTask[1]} ›</span></button><button class="icon-btn" style="border:0;background:none;width:30px;height:30px" data-act="hideOnb" aria-label="닫기">${icon('x')}</button></div>` : ''}
   ${unknown.length ? `<button class="task sec" data-act="edit" data-id="${esc(unknown[0].id)}"><span class="ic" style="color:var(--warn)">${icon('search')}</span><span style="flex:1"><b>가게를 못 찾은 내역 ${unknown.length}건</b><span class="small muted">눌러서 가게 이름을 적어 주세요</span></span>${icon('right')}</button>` : ''}
   <div class="card sec"><div class="row between" style="margin-bottom:6px"><h2>최근 내역</h2><button class="small" style="color:var(--accent);font-weight:600" data-act="tab" data-v="cal">전체 보기 ›</button></div>
   <div class="list" style="margin-top:0">${grouped(prows, 12)}</div></div>`;
@@ -311,7 +312,7 @@ function calResultsHtml() {
   let listRows, listTitle, planRows = [];
   if (ui.calMode === 'month') {
     listRows = S.rows.filter(r => String(r.date).slice(0, 10) === ui.sel);
-    const sd = parseD(ui.sel); listTitle = `${sd.getMonth() + 1}월 ${sd.getDate()}일 ${WD[sd.getDay()]}요일`;
+    const sd = parseD(ui.sel); listTitle = `${sd.getMonth() + 1}월 ${sd.getDate()}일 ${WD[sd.getDay()]}요일${ui.sel === t ? ' · 오늘' : ''}`;
     planRows = plans(ui.sel);
   } else {
     const sd = parseD(ui.sel); const wsDate = new Date(sd.getFullYear(), sd.getMonth(), sd.getDate() - sd.getDay());
@@ -325,10 +326,12 @@ function calResultsHtml() {
     listTitle = `"${q}" 찾은 내역`;
     planRows = [];
   }
+  const singleDay = ui.calMode === 'month' && !q;
   const emptyMsg = q ? '일치하는 내역이 없어요.' : '이날은 기록이 없어요.';
+  const listHtml = listRows.length ? (singleDay ? sortRows(listRows).map(txRow).join('') : grouped(listRows)) : planRows.length ? '' : `<div class="empty">${emptyMsg}</div>`;
   return `<div class="sec row between"><h2>${esc(listTitle)}</h2><span class="money num muted">${listRows.length ? '-' + fmt(listRows.filter(r => (r.currency || 'KRW') === 'KRW').reduce((a, r) => a + sign(r) * r.amount, 0)) + '원' : ''}</span></div>
   ${planRows.map(p => `<div class="tx" style="opacity:.65"><span class="dot" style="background:transparent;border:1.5px dashed var(--mute);color:var(--sub)">${icon('repeat')}</span><span class="m"><b>${esc(p.name)} <span class="tag">예정</span></b><span class="small muted">매달 ${esc(p.day)}일 · ${esc(p.category || p.kind)}</span></span><span class="a money num">-${fmt(p.amount)}원</span></div>`).join('')}
-  <div class="list">${listRows.length ? grouped(listRows) : planRows.length ? '' : `<div class="empty">${emptyMsg}</div>`}</div>`;
+  <div class="list">${listHtml}</div>`;
 }
 V.cal = () => {
   const y = ui.calY, m = ui.calM;
@@ -356,8 +359,8 @@ V.cal = () => {
       ${o && o.inc ? `<span class="p money num">+${cFmt(o.inc)}</span>` : ''}${o && o.out ? `<span class="o money num">-${cFmt(o.out)}</span>` : ''}${pl.length ? `<span class="plan">예정 ${pl.length}</span>` : ''}</button>`;
   }).join('');
   return `${banner()}
-  <div class="top" style="gap:10px"><div class="pill" style="flex:1;justify-content:space-between"><button data-act="calM" data-v="-1" aria-label="이전 달">${icon('left')}</button><span class="lbl">${y}년 ${m + 1}월</span><button data-act="calM" data-v="1" aria-label="다음 달">${icon('right')}</button></div>
-   <button class="icon-btn" data-act="today" aria-label="오늘로">${icon('cal')}</button></div>
+  <div class="top" style="gap:8px"><div class="pill" style="flex:1;justify-content:space-between"><button data-act="calM" data-v="-1" aria-label="이전 달">${icon('left')}</button><span class="lbl">${y}년 ${m + 1}월</span><button data-act="calM" data-v="1" aria-label="다음 달">${icon('right')}</button></div>
+   <button class="icon-btn pri" data-act="addTx" aria-label="내역 추가">${icon('plus')}</button><button class="icon-btn" data-act="today" aria-label="오늘로">${icon('cal')}</button></div>
   <div class="split" style="border-top:0;margin-top:6px"><div style="padding:12px 0"><span class="muted small">수입</span><b class="money num in" style="display:block;font-size:20px">${won(sm.inc)}</b></div>
    <div style="padding:12px 0 12px 16px;border-left:1px solid var(--line)"><span class="muted small">지출</span><b class="money num" style="display:block;font-size:20px">${won(sm.out)}</b></div></div>
   <div class="row between" style="margin-top:14px;flex-wrap:wrap"><div class="seg"><button data-act="calMode" data-v="month" aria-pressed="${ui.calMode === 'month'}">월</button><button data-act="calMode" data-v="week" aria-pressed="${ui.calMode === 'week'}">주</button></div>
@@ -846,7 +849,7 @@ const A = {
   calMode: t => { ui.calMode = t.dataset.v; render(); },
   showPlan: () => { ui.showPlan = !ui.showPlan; render(); },
   day: t => { ui.sel = t.dataset.v; const d = parseD(ui.sel); ui.calY = d.getFullYear(); ui.calM = d.getMonth(); ui.q = ''; render(); },
-  edit: t => openTx(t.dataset.id),
+  addTx: () => openTx(null), edit: t => openTx(t.dataset.id),
   del: t => delTx(t.dataset.id),
   close: () => closeSheet(),
   closeBg: (t, e) => { if (e.target === t) closeSheet(); },
