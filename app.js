@@ -62,7 +62,7 @@ let theme = store.get('theme', 'dark');
 function applyTheme() {
   const t = theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme;
   document.documentElement.dataset.theme = t;
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'light' ? '#f3f5f9' : '#0f1624';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'light' ? '#f2f4f6' : '#101012';
 }
 applyTheme();
 
@@ -243,32 +243,38 @@ V.home = () => {
   const doneN = tasks.filter(t => t[4]).length;
   const firstOpen = tasks.findIndex(t => !t[4]);
   const unknown = prows.filter(r => r.merchant === '(가게 모름)');
+  const todayOut = prows.filter(r => String(r.date).slice(0, 10) === today() && (r.currency || 'KRW') === 'KRW').reduce((a, r) => a + sign(r) * (Number(r.amount) || 0), 0);
   let budget = '';
   if (st.budget > 0 && ui.pOff === 0) {
-    const used = sm.out / st.budget, left = st.budget - sm.out;
+    const used = sm.out / st.budget, pct = Math.round(used * 100), left = st.budget - sm.out;
     const daysLeft = Math.max(1, Math.ceil((p.end - new Date()) / 864e5));
-    budget = `<div class="card sec"><div class="row between"><h2>이번 달 예산</h2><button class="small muted" data-act="budget">바꾸기</button></div>
-      <p style="margin:10px 0 8px">${left >= 0 ? `<b class="money num" style="font-size:22px">${won(left)}</b> 남았어요` : `<b class="money num" style="font-size:22px;color:var(--red)">${won(-left)}</b> 넘었어요`}</p>
-      <div class="bar ${used >= 1 ? 'over' : used >= .8 ? 'near' : ''}"><i style="width:${Math.min(100, used * 100).toFixed(1)}%"></i></div>
-      <div class="row between small muted" style="margin-top:8px"><span class="money">${won(st.budget)} 중 ${Math.round(used * 100)}%</span><span class="money">${left > 0 ? `하루 ${won(left / daysLeft)}씩 쓸 수 있어요` : ''}</span></div></div>`;
+    const stCls = used >= 1 ? 'over' : used >= .8 ? 'near' : '';
+    budget = `<div class="card sec"><div class="row between"><div class="row" style="gap:8px"><h2>이번 달 예산</h2><span class="badge ${stCls}">${pct}% 사용</span></div><button class="small muted" data-act="budget">바꾸기</button></div>
+      <div style="margin:14px 0 12px">${left >= 0 ? `<b class="money num" style="font-size:26px;font-weight:800;letter-spacing:-.03em">${won(left)}</b> <span class="muted">남았어요</span>` : `<b class="money num" style="font-size:26px;font-weight:800;letter-spacing:-.03em;color:var(--red)">${won(-left)}</b> <span class="muted">넘었어요</span>`}</div>
+      <div class="bar ${stCls}" style="height:12px"><i style="width:${Math.min(100, used * 100).toFixed(1)}%"></i></div>
+      <div class="row between small" style="margin-top:10px"><span class="muted money">예산 ${won(st.budget)}</span><span class="money" style="font-weight:600;color:${left > 0 ? 'var(--accent)' : 'var(--red)'}">${left > 0 ? `하루 ${won(left / daysLeft)} 가능` : `${daysLeft}일 남음`}</span></div></div>`;
   }
   return `${banner()}
-  <div class="top"><div class="pill"><button data-act="pOff" data-v="-1" aria-label="이전 기간">${icon('left')}</button><span class="lbl">${esc(ui.pOff === 0 ? '이번 기간' : p.name)}</span><button data-act="pOff" data-v="1" aria-label="다음 기간" ${ui.pOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${icon('right')}</button></div>
-  <button class="icon-btn" data-act="reload" aria-label="새로 고침">${icon('refresh', ui.loading ? 'spin' : '')}</button></div>
-  <div class="muted" style="margin-top:14px">${ui.pOff === 0 ? '이번 기간 잔액' : '기간 잔액'} <span class="small">(${esc(p.label)})</span></div>
-  <div class="big money num">${fmt(sm.inc - sm.out)}<small>원</small></div>
-  <div class="split"><button data-act="tab" data-v="stats"><span><span class="muted small">수입</span><b class="money num in">${won(sm.inc)}</b></span>${icon('right')}</button>
-   <button data-act="tab" data-v="stats"><span><span class="muted small">지출</span><b class="money num">${won(sm.out)}</b></span>${icon('right')}</button></div>
-  ${sm.xfer ? `<p class="small muted" style="margin:8px 0 0">이체 ${won(sm.xfer)}은 합계에서 빠져 있어요. 지출로 바꾸면 들어가요.</p>` : ''}
-  ${sm.foreign.length ? `<p class="small muted" style="margin:4px 0 0">해외 결제 ${sm.foreign.length}건은 원화 금액이 정해지면 고쳐 주세요.</p>` : ''}
+  <div class="top"><div class="pill"><button data-act="pOff" data-v="-1" aria-label="이전 기간">${icon('left')}</button><span class="lbl">${esc(ui.pOff === 0 ? p.name : p.name)}</span><button data-act="pOff" data-v="1" aria-label="다음 기간" ${ui.pOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${icon('right')}</button></div>
+  <div class="row" style="gap:8px"><button class="icon-btn" data-act="hide" aria-label="${ui.hide ? '금액 보이기' : '금액 가리기'}">${icon(ui.hide ? 'eyeoff' : 'eye')}</button><button class="icon-btn" data-act="reload" aria-label="새로 고침">${icon('refresh', ui.loading ? 'spin' : '')}</button></div></div>
+  <div class="card" style="margin-top:6px">
+    <div class="row between"><span class="small muted">${esc(p.label)} 잔액</span>${ui.pOff === 0 ? `<span class="badge">오늘 ${won(todayOut)}</span>` : ''}</div>
+    <div class="big money num">${fmt(sm.inc - sm.out)}<small>원</small></div>
+    <div class="hero-tiles">
+      <button class="hero-tile" data-act="tab" data-v="stats"><span class="small muted">수입</span><b class="money num in">${won(sm.inc)}</b></button>
+      <button class="hero-tile" data-act="tab" data-v="stats"><span class="small muted">지출</span><b class="money num">${won(sm.out)}</b></button>
+    </div>
+    ${sm.xfer ? `<p class="small muted" style="margin:12px 0 0">이체 ${won(sm.xfer)}은 합계에서 제외돼요</p>` : ''}
+    ${sm.foreign.length ? `<p class="small muted" style="margin:6px 0 0">해외 결제 ${sm.foreign.length}건은 원화 확정 후 수정해 주세요</p>` : ''}
+  </div>
   ${budget}
   ${!st.onboardingHidden && doneN < 3 ? `<div class="card sec"><div class="row between"><div><h2>처음 할 일 <span style="color:var(--accent)">${doneN}/3</span></h2><div class="small muted">세 가지를 마치면 이 카드는 사라져요</div></div>
     <button class="icon-btn" style="border:0;background:none" data-act="hideOnb" aria-label="닫기">${icon('x')}</button></div>
     <div class="bar" style="margin:14px 0 4px"><i style="width:${doneN / 3 * 100}%"></i></div>
     ${tasks.map((t, i) => `<button class="task ${t[4] ? 'done' : i === firstOpen ? 'on' : ''}" data-act="${t[0]}"><span class="ic">${icon(t[3])}</span><span style="flex:1"><b>${t[4] ? '✓ ' : ''}${t[1]}</b><span class="small muted">${t[2]}</span></span>${icon('right')}</button>`).join('')}</div>` : ''}
   ${unknown.length ? `<button class="task sec" data-act="edit" data-id="${esc(unknown[0].id)}"><span class="ic" style="color:var(--warn)">${icon('search')}</span><span style="flex:1"><b>가게를 못 찾은 내역 ${unknown.length}건</b><span class="small muted">눌러서 가게 이름을 적어 주세요</span></span>${icon('right')}</button>` : ''}
-  <div class="sec row between"><h2>최근 내역</h2><button class="small muted" data-act="tab" data-v="cal">달력에서 보기</button></div>
-  <div class="list">${grouped(prows, 12)}</div>`;
+  <div class="card sec"><div class="row between" style="margin-bottom:6px"><h2>최근 내역</h2><button class="small" style="color:var(--accent);font-weight:600" data-act="tab" data-v="cal">전체 보기 ›</button></div>
+  <div class="list" style="margin-top:0">${grouped(prows, 12)}</div></div>`;
 };
 
 V.cal = () => {
