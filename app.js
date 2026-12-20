@@ -1,6 +1,6 @@
 /* 내 가계부 — 화면 코드. 데이터는 본인 구글 시트(Apps Script)에 있고, 이 파일에는 데이터가 없어요. */
 {
-const VERSION = 3;
+const VERSION = 4;
 const GUIDE_URL = window.GUIDE_URL || '';
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,7 +40,7 @@ const CAT_COLOR = { '식비': '#ff7a59', '카페·간식': '#c08457', '편의점
   '의료·건강': '#ff5d73', '문화·여가': '#f0a531', '생활·주거': '#7c8ba5', '술·유흥': '#e2589a', '이체': '#5d6a83', '수입': '#3b82f6', '기타': '#8f9bb3' };
 const catColor = c => CAT_COLOR[c] || ['#6f7cff', '#3fb5a3', '#e07b39', '#c25bd6', '#58a55c'][[...String(c)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 5];
 const DEFAULT_CATS = ['식비', '카페·간식', '편의점·마트', '교통·차량', '쇼핑', '통신·구독', '의료·건강', '문화·여가', '생활·주거', '술·유흥', '이체', '수입', '기타'];
-const DEFAULT_SETTINGS = { startDay: 1, salary: { amount: 0, day: 25 }, budget: 0, catBudgets: {}, assets: [], recurring: [], notify: { each: true, budget: true, nightly: true }, onboardingHidden: false };
+const DEFAULT_SETTINGS = { startDay: 1, salary: { amount: 0, day: 25 }, budget: 0, catBudgets: {}, customCats: [], assets: [], recurring: [], notify: { each: true, budget: true, nightly: true }, onboardingHidden: false };
 
 // 양력 공휴일 + 2026·2027 음력 공휴일
 const HOL = { '01-01': '신정', '03-01': '삼일절', '05-05': '어린이날', '06-06': '현충일', '08-15': '광복절', '10-03': '개천절', '10-09': '한글날', '12-25': '성탄절',
@@ -135,6 +135,9 @@ function demoApi(action, b) {
   }
   if (action === 'delete') { if (b.undo && b.row) D.rows.push(b.row); else D.rows = D.rows.filter(r => r.id !== b.id); save(); return { ok: true }; }
   if (action === 'settings') { D.settings = Object.assign(D.settings, b.settings); save(); return { ok: true }; }
+  if (action === 'setRule') { D.rules[b.keyword] = b.category; save(); return { ok: true, rules: D.rules }; }
+  if (action === 'delRule') { delete D.rules[b.keyword]; save(); return { ok: true, rules: D.rules }; }
+  if (action === 'reapplyRules') { return { ok: true, updated: 0 }; }
   if (action === 'testpush' || action === 'subscribe') throw new Error('미리보기에서는 알림을 보낼 수 없어요');
   return { ok: true };
 }
@@ -393,15 +396,19 @@ V.settings = () => {
    ${GUIDE_URL ? `<p class="small" style="margin:12px 0 0"><a href="${esc(GUIDE_URL)}" style="color:var(--accent)">설정 방법 보기</a></p>` : ''}</div>
   <div class="card sec"><h2>알림</h2><p class="small muted" style="margin:6px 0 4px">${esc(pushState)}</p>
    ${!isDemo() ? `<div class="btns" style="grid-template-columns:1fr 1fr;margin-top:10px"><button class="btn" data-act="testpush">시험 알림 보내기</button><button class="btn pri" data-act="push">${pushOn ? '알림 다시 연결' : '이 기기에서 알림 켜기'}</button></div>` : ''}
-   ${sw('each', '결제할 때마다', '가게, 금액, 이번 달 지출')}${sw('budget', '예산 경고', '예산의 80%, 100%를 넘을 때')}${sw('nightly', '밤 9시 하루 요약', '')}</div>
+   ${sw('each', '결제할 때마다', '가게, 금액, 남은 예산(%)')}${sw('budget', '예산 경고', '예산의 80%, 100%를 넘을 때')}${sw('nightly', '밤 9시 하루 요약', '')}</div>
   <div class="card sec"><h2>기간과 예산</h2>
    <div class="kv"><span>한 달 시작일<br><span class="small muted">월급날로 맞추면 월급 기준으로 계산해요</span></span><select class="inp" id="startDay" style="width:96px">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}" ${st.startDay === i + 1 ? 'selected' : ''}>${i + 1}일</option>`).join('')}</select></div>
    <button class="kv" style="width:100%;text-align:left" data-act="salary"><span>월급</span><b class="money num">${(st.salary || {}).amount ? `${won(st.salary.amount)} · ${st.salary.day}일` : '등록 안 함'}</b></button>
    <button class="kv" style="width:100%;text-align:left" data-act="budget"><span>예산</span><b class="money num">${st.budget ? won(st.budget) : '정하지 않음'}</b></button></div>
+  <div class="card sec"><h2>분류와 자동 규칙</h2>
+   <p class="small muted" style="margin:6px 0 6px">비슷한 가게·단어를 원하는 분류로 자동 묶어 기록해요.</p>
+   <button class="kv" style="width:100%;text-align:left" data-act="cats"><span>내 분류 추가·관리</span><b>${(st.customCats || []).length ? `${st.customCats.length}개 추가됨` : '기본 분류 사용 중'}</b></button>
+   <button class="kv" style="width:100%;text-align:left" data-act="rules"><span>키워드 자동 분류 규칙</span><b>${Object.keys(S.rules || {}).length}개</b></button></div>
   <div class="card sec"><h2>화면</h2><div class="kv"><span>테마</span><div class="seg">${[['dark', '어둡게'], ['light', '밝게'], ['auto', '자동']].map(([v, l]) => `<button data-act="theme" data-v="${v}" aria-pressed="${theme === v}">${l}</button>`).join('')}</div></div></div>
   <div class="card sec"><h2>데이터</h2><p class="small muted" style="margin:6px 0 10px">모든 내역의 원본은 본인 구글 시트의 "내역" 탭이에요. 시트에서 고쳐도 여기에 반영돼요.</p>
    <div class="btns" style="grid-template-columns:1fr 1fr"><button class="btn" data-act="copyCsv">엑셀용 복사</button><button class="btn" data-act="copyJson">백업 복사</button></div></div>
-  <p class="small muted" style="text-align:center;margin:22px 0">내 가계부 · 버전 ${VERSION}</p>`;
+  <p class="small muted" style="text-align:center;margin:22px 0">차곡차곡 · 버전 ${VERSION}</p>`;
 };
 
 // ── 아래에서 올라오는 창 ──
@@ -550,6 +557,65 @@ function openRecurring(id) {
     const d = el.querySelector('#r-del'); if (d) d.onclick = () => { closeSheet(); saveSettings({ recurring: list.filter(x => x.id !== id) }, '삭제했어요'); };
   });
 }
+function openCats() {
+  const custom = (S.settings.customCats || []).slice();
+  sheet(`<div class="row between"><h2>내 분류 관리</h2><button class="icon-btn" data-act="close" aria-label="닫기" style="border:0;background:none">${icon('x')}</button></div>
+   <p class="small muted" style="margin:8px 0 0">기본 분류 외에 원하는 분류(예: 반려동물, 데이트, 취미)를 추가할 수 있어요.</p>
+   <div class="row" style="margin-top:12px"><input class="inp" id="c-new" placeholder="새 분류 이름 (예: 데이트)" style="flex:1"><button class="btn pri" id="c-add" style="width:auto;flex:none">추가</button></div>
+   <div class="field"><span>추가한 분류 (${custom.length}개)</span><div class="chips" id="c-list">${custom.length ? custom.map(c => `<button type="button" class="chip" data-delc="${esc(c)}">${esc(c)} ×</button>`).join('') : '<span class="small muted">아직 추가한 분류가 없어요.</span>'}</div></div>
+   <div class="field"><span>기본 분류</span><div class="chips">${DEFAULT_CATS.map(c => `<span class="chip" style="opacity:.7">${esc(c)}</span>`).join('')}</div></div>`, el => {
+    const saveCats = async next => {
+      S.cats = Array.from(new Set([...DEFAULT_CATS.slice(0, -3), ...next, '이체', '수입', '기타']));
+      await saveSettings({ customCats: next }, '분류를 저장했어요');
+      openCats();
+    };
+    el.querySelector('#c-add').onclick = () => {
+      const v = el.querySelector('#c-new').value.trim().slice(0, 20);
+      if (!v) return;
+      if (DEFAULT_CATS.includes(v) || custom.includes(v)) { toast('이미 있는 분류예요'); return; }
+      saveCats(custom.concat([v]));
+    };
+    el.querySelectorAll('[data-delc]').forEach(b => b.onclick = () => saveCats(custom.filter(x => x !== b.dataset.delc)));
+  });
+}
+function openRules() {
+  const rules = S.rules || {};
+  const entries = Object.entries(rules);
+  const cats = Array.from(new Set([...(S.cats || DEFAULT_CATS), ...(S.settings.customCats || [])])).filter(c => !['수입', '이체'].includes(c));
+  sheet(`<div class="row between"><h2>키워드 자동 분류 규칙</h2><button class="icon-btn" data-act="close" aria-label="닫기" style="border:0;background:none">${icon('x')}</button></div>
+   <p class="small muted" style="margin:8px 0 0">가게 이름에 아래 단어가 <b>포함</b>되면 자동으로 지정한 분류로 기록해요. (예: <code>스타벅스</code> → 카페·간식)</p>
+   <label class="field"><span>포함될 단어(키워드)</span><input class="inp" id="rl-kw" placeholder="예: 올리브영, 쿠팡, 스타벅스"></label>
+   <label class="field"><span>자동 지정할 분류</span><select class="inp" id="rl-cat">${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
+   <div class="btns" style="grid-template-columns:1fr 1fr;margin-top:12px"><button class="btn" id="rl-apply">기존 내역 일괄 적용</button><button class="btn pri" id="rl-add">규칙 추가</button></div>
+   <div class="field"><span>등록된 규칙 (${entries.length}개)</span>
+    ${entries.length ? entries.map(([k, v]) => `<div class="kv"><span><b>${esc(k)}</b> <span class="small muted">→ ${esc(v)}</span></span><button class="small" style="color:var(--red);font-weight:700" data-delr="${esc(k)}">삭제</button></div>`).join('') : '<p class="small muted">등록된 규칙이 아직 없어요.</p>'}
+   </div>`, el => {
+    el.querySelector('#rl-add').onclick = async () => {
+      const keyword = el.querySelector('#rl-kw').value.trim(), category = el.querySelector('#rl-cat').value;
+      if (!keyword) { toast('단어를 입력해 주세요'); return; }
+      try {
+        const j = await api('setRule', { keyword, category });
+        S.rules = j.rules || Object.assign({}, S.rules, { [keyword]: category });
+        cacheNow(); toast('규칙을 추가했어요'); openRules();
+      } catch (e) { toast('저장 실패: ' + e.message); }
+    };
+    el.querySelectorAll('[data-delr]').forEach(b => b.onclick = async () => {
+      const keyword = b.dataset.delr;
+      try {
+        const j = await api('delRule', { keyword });
+        S.rules = j.rules || S.rules; delete S.rules[keyword];
+        cacheNow(); toast('규칙을 삭제했어요'); openRules();
+      } catch (e) { toast('삭제 실패: ' + e.message); }
+    });
+    el.querySelector('#rl-apply').onclick = async () => {
+      try {
+        const j = await api('reapplyRules', { onlyEtc: false });
+        toast(`${j.updated || 0}건의 분류를 업데이트했어요`);
+        closeSheet(); load(true);
+      } catch (e) { toast('적용 실패: ' + e.message); }
+    };
+  });
+}
 function openConnectHelp() {
   sheet(`<div class="row between"><h2>자동 기록 연결하기</h2><button class="icon-btn" data-act="close" aria-label="닫기" style="border:0;background:none">${icon('x')}</button></div>
    <ol style="padding-left:20px;line-height:1.7">
@@ -616,7 +682,7 @@ const A = {
   del: t => delTx(t.dataset.id),
   close: () => closeSheet(),
   closeBg: (t, e) => { if (e.target === t) closeSheet(); },
-  salary: () => openSalary(), budget: () => openBudget(), connect: () => openConnectHelp(),
+  salary: () => openSalary(), budget: () => openBudget(), cats: () => openCats(), rules: () => openRules(), connect: () => openConnectHelp(),
   goSettings: () => { closeSheet(); A.tab({ dataset: { v: 'settings' } }); },
   hideOnb: () => saveSettings({ onboardingHidden: true }),
   asset: t => openAsset(t.dataset.id), recur: t => openRecurring(t.dataset.id),
