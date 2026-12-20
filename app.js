@@ -83,7 +83,7 @@ const inFrame = (() => { try { return window.self !== window.top; } catch (e) { 
 const isDemo = () => !cfg.server || !cfg.key || cfg.demo;
 let S = { rows: [], rules: {}, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), cats: DEFAULT_CATS, vapid: '', devices: 0 };
 const now0 = new Date();
-let ui = { tab: (location.hash.slice(1) || 'home'), pOff: 0, calY: now0.getFullYear(), calM: now0.getMonth(), calMode: 'month', sel: today(), showPlan: true, sOff: 0, range: 6,
+let ui = { tab: (location.hash.slice(1) || 'home'), pOff: 0, calY: now0.getFullYear(), calM: now0.getMonth(), calMode: 'month', sel: today(), showPlan: true, sOff: 0, sAll: false, range: 6,
   hide: store.get('hide', false), loading: false, err: '', lastLoad: 0, q: '' };
 if (!['home', 'cal', 'stats', 'assets', 'settings'].includes(ui.tab)) ui.tab = 'home';
 let theme = store.get('theme', 'dark');
@@ -372,10 +372,16 @@ V.cal = () => {
 };
 
 function donut(entries, total) {
-  const R = 54, Cc = 2 * Math.PI * R; let off = 0;
-  const segs = entries.map(([c, v]) => { const len = total ? v / total * Cc : 0; const s = `<circle r="${R}" cx="75" cy="75" fill="none" stroke="${catColor(c)}" stroke-width="22" stroke-dasharray="${len.toFixed(2)} ${(Cc - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 75 75)"/>`; off += len; return s; }).join('');
-  return `<svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="분류별 지출 비율"><circle r="${R}" cx="75" cy="75" fill="none" stroke="var(--bg2)" stroke-width="22"/>${segs}
-    <text x="75" y="72" text-anchor="middle" fill="var(--sub)" font-size="12">지출</text><text x="75" y="92" text-anchor="middle" fill="var(--ink)" font-size="16" font-weight="700" class="money">${total >= 1e6 ? (total / 1e4).toFixed(0) + '만' : fmt(total)}</text></svg>`;
+  const R = 64, Cc = 2 * Math.PI * R; let off = 0;
+  const top = entries[0];
+  const segs = entries.map(([c, v], idx) => {
+    const len = total ? v / total * Cc : 0;
+    const sw = idx === 0 ? 28 : 24;
+    const s = `<circle r="${R}" cx="92" cy="92" fill="none" stroke="${catColor(c)}" stroke-width="${sw}" stroke-dasharray="${Math.max(0, len - 1.5).toFixed(2)} ${(Cc - Math.max(0, len - 1.5)).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 92 92)"/>`;
+    off += len; return s;
+  }).join('');
+  const tip = top && total ? `<div class="donut-tip"><small>${esc(top[0])}</small><b style="color:${catColor(top[0])}">${Math.round(top[1] / total * 100)}%</b></div>` : '';
+  return `<div class="donut-box"><svg width="184" height="184" viewBox="0 0 184 184" role="img" aria-label="카테고리별 지출 비율"><circle r="${R}" cx="92" cy="92" fill="none" stroke="var(--bg2)" stroke-width="24"/>${segs}</svg>${tip}</div>`;
 }
 V.stats = () => {
   const p = periodRange(ui.sOff), sm = sums(p.s, p.e), prev = periodRange(ui.sOff - 1), st = S.settings;
@@ -410,11 +416,9 @@ V.stats = () => {
       <div class="hero-tile"><span class="small muted">총 자산 / 부채</span><b class="money num" style="font-size:14px"><span class="in">${won(totalAsset)}</span><br><span style="color:var(--red)">-${won(totalDebt)}</span></b></div>
     </div>
   </div>
-  <div class="card sec"><div class="row between"><h2>분류별</h2><span class="small muted">누르면 내역 보기</span></div>${cats.length ? `<div class="donut" style="margin-top:12px">${donut(cats, sm.out)}<div class="legend">${cats.map(([c, v]) => {
-    const b = Number((st.catBudgets || {})[c]) || 0, bp = b ? Math.round(v / b * 100) : 0;
-    const bCls = bp >= 100 ? 'over' : bp >= 80 ? 'near' : '';
-    return `<button type="button" class="lr" style="width:100%;text-align:left" data-act="statCat" data-v="${esc(c)}"><span class="sw" style="background:${catColor(c)}"></span><span>${esc(c)} <span class="muted small">${Math.round(v / sm.out * 100)}%</span></span><b class="money num">${won(v)} ›</b></button>${b ? `<div style="margin:-2px 0 8px 20px"><div class="bar ${bCls}" style="height:6px"><i style="width:${Math.min(100, bp)}%"></i></div><div class="small muted money" style="font-size:11px;margin-top:3px">예산 ${shortWon(b)} 중 <b style="color:${bp >= 100 ? 'var(--red)' : bp >= 80 ? 'var(--warn)' : 'var(--sub)'}">${bp}%</b></div></div>` : ''}`;
-  }).join('')}</div></div>` : '<div class="empty">이 기간에는 지출이 없어요.</div>'}</div>
+  <div class="card sec"><h2>카테고리별 지출</h2>${cats.length ? `<div class="donut-wrap">${donut(cats, sm.out)}<div class="legend">${(ui.sAll ? cats : cats.slice(0, 5)).map(([c, v]) =>
+    `<button type="button" class="lr" data-act="statCat" data-v="${esc(c)}"><span class="row" style="gap:10px"><span class="sw" style="background:${catColor(c)}"></span><span>${esc(c)} <span class="muted small">${Math.round(v / sm.out * 100)}%</span></span></span><b class="money num">${won(v)} <span class="muted">›</span></b></button>`
+  ).join('')}</div>${cats.length > 5 ? `<button type="button" class="btn" style="margin-top:12px;background:none" data-act="statAll">${ui.sAll ? '접기' : '전체 보기'}</button>` : ''}</div>` : '<div class="empty">이 기간에는 지출이 없어요.</div>'}</div>
   <div class="card sec"><h2>기간별 지출</h2><div class="bars6">${six.map((x, i) => `<div class="b ${i === 5 ? 'cur' : ''}"><span class="money num" style="font-size:11px">${x.v >= 1e4 ? Math.round(x.v / 1e4) + '만' : fmt(x.v)}</span><i style="height:${Math.max(3, x.v / mx * 110)}px"></i>${x.q.start.getMonth() + 1}월</div>`).join('')}</div></div>
   ${shops.length ? `<div class="card sec"><h2>많이 쓴 곳</h2>${shops.map(([n, v], i) => `<button type="button" class="kv" style="width:100%;text-align:left" data-act="statShop" data-v="${esc(n)}"><span>${i + 1}. ${esc(n)}</span><b class="money num">${won(v)} ›</b></button>`).join('')}</div>` : ''}
   ${pays.length ? `<div class="card sec"><h2>결제수단별</h2>${pays.map(([n, v]) => `<button type="button" class="kv" style="width:100%;text-align:left" data-act="statPay" data-v="${esc(n)}"><span class="row" style="gap:10px">${brandBadge(n, 'card', 32)}<span>${esc(n)}</span></span><b class="money num">${won(v)} ›</b></button>`).join('')}</div>` : ''}`;
@@ -853,7 +857,8 @@ const A = {
   tab: t => { ui.tab = t.dataset.v; try { history.replaceState(null, '', '#' + ui.tab); } catch (e) { /* 미리보기 창 */ } render(); scrollTo(0, 0); },
   reload: () => load(),
   pOff: t => { ui.pOff = Math.min(0, ui.pOff + Number(t.dataset.v)); render(); },
-  sOff: t => { ui.sOff = Math.min(0, ui.sOff + Number(t.dataset.v)); render(); },
+  sOff: t => { ui.sOff = Math.min(0, ui.sOff + Number(t.dataset.v)); ui.sAll = false; render(); },
+  statAll: () => { ui.sAll = !ui.sAll; render(); },
   calM: t => { const d = new Date(ui.calY, ui.calM + Number(t.dataset.v), 1); ui.calY = d.getFullYear(); ui.calM = d.getMonth(); ui.sel = ymd(d.getMonth() === new Date().getMonth() && d.getFullYear() === new Date().getFullYear() ? new Date() : d); render(); },
   today: () => { const d = new Date(); ui.calY = d.getFullYear(); ui.calM = d.getMonth(); ui.sel = today(); render(); },
   calMode: t => { ui.calMode = t.dataset.v; render(); },
