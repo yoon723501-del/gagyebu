@@ -64,25 +64,43 @@ function brandBadge(name, fallbackIc = 'card', size = 38) {
 }
 const isCardPay = pay => /카드|ANNIVERSE|London|LOCA|Toss One|하이패스/i.test(String(pay || '')) && !/통장|은행|머니/i.test(String(pay || ''));
 
-const CAT_ICON = { '식비': '🍽️', '카페·간식': '☕', '편의점·마트': '🛒', '교통·차량': '🚗', '쇼핑': '🛍️', '통신·구독': '📱',
-  '의료·건강': '💊', '문화·여가': '🎬', '생활·주거': '🏠', '술·유흥': '🍺', '데이트비': '💕', '보험': '🛡️',
-  '뷰티·미용': '✂️', '경조·선물': '🎁', '여행·숙박': '✈️', '출장': '💼', '금융': '🏦', '이체': '🔄', '수입': '💰', '기타': '📦' };
-function catIcon(c) {
+const CAT_SVG = {
+  '식비': '<path d="M7 3v7a2 2 0 0 0 4 0V3M9 12v9M17 3v18M17 3c2 2 2 6 0 8"/>',
+  '카페·간식': '<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z"/><path d="M16 10h2a2.5 2.5 0 0 1 0 5h-2M8 5.5c0-1 .8-1.5.8-2.5M12 5.5c0-1 .8-1.5.8-2.5"/>',
+  '편의점·마트': '<circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/><path d="M3 4h2.5l2 11h10.5l2-8H6.2"/>',
+  '교통·차량': '<path d="M5 13l1.5-4.5A2 2 0 0 1 8.4 7h7.2a2 2 0 0 1 1.9 1.5L19 13"/><rect x="3.5" y="13" width="17" height="5" rx="2"/><path d="M6.5 18v2M17.5 18v2M7 15.5h.01M17 15.5h.01"/>',
+  '쇼핑': '<path d="M6 8h12l-1 12H7L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  '통신·구독': '<rect x="6.5" y="3" width="11" height="18" rx="2.5"/><path d="M11 17.5h2"/>',
+  '의료·건강': '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/><path d="M12 9v4M10 11h4"/>',
+  '문화·여가': '<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M10 9.5l5 2.5-5 2.5v-5z"/>',
+  '생활·주거': '<path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19v-8z"/><path d="M9.5 20.5v-6h5v6"/>',
+  '술·유흥': '<path d="M8 3h8l-1 6a3.5 3.5 0 0 1-6 0L8 3zM12 12.5V20M8.5 20h7"/>',
+  '데이트비': '<path d="M12 20s-7.5-4.8-7.5-10.2A4.3 4.3 0 0 1 12 6.8a4.3 4.3 0 0 1 7.5 3c0 5.4-7.5 10.2-7.5 10.2z"/>',
+  '보험': '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9.5 12l1.8 1.8 3.5-3.8"/>',
+  '뷰티·미용': '<path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.5 9.5l4.7-1.7L12 3z"/><path d="M18.5 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/>',
+  '경조·선물': '<rect x="3.5" y="9" width="17" height="11" rx="2"/><path d="M3.5 13h17M12 9v11M12 9H8.5a2 2 0 1 1 0-4c2.2 0 3.5 4 3.5 4zm0 0h3.5a2 2 0 1 0 0-4C13.3 5 12 9 12 9z"/>',
+  '여행·숙박': '<path d="M3.5 11.5l17-7-5.5 16-3.5-6.5-8-2.5z"/><path d="M11.5 14l9-9.5"/>',
+  '출장': '<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5v2M3.5 12.5h17"/>',
+  '금융': '<path d="M3.5 9.5L12 4l8.5 5.5M5.5 10v8M10 10v8M14 10v8M18.5 10v8M3.5 20h17"/>',
+  '이체': '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
+  '수입': '<path d="M4 16l5.5-5.5 4 4L20 8M15 8h5v5"/>',
+  '기타': '<circle cx="6.5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="17.5" cy="12" r="1.5"/>',
+};
+function catIcon(c, colored = true) {
   const s = String(c || '');
-  if (CAT_ICON[s]) return CAT_ICON[s];
-  if (/마트|편의점|장보/.test(s)) return '🛒';
-  if (/식|밥|배달|음식/.test(s)) return '🍽️';
-  if (/카페|커피|간식|디저트/.test(s)) return '☕';
-  if (/차|교통|주유|택시/.test(s)) return '🚗';
-  if (/쇼핑|패션|옷/.test(s)) return '🛍️';
-  if (/데이트|연애|커플/.test(s)) return '💕';
-  if (/운동|헬스|크로스핏|골프/.test(s)) return '🏋️';
-  if (/반려|강아지|고양이|펫/.test(s)) return '🐾';
-  if (/교육|공부|책|학습|자기계발/.test(s)) return '📚';
-  if (/육아|아이|자녀/.test(s)) return '👶';
-  if (/보험|금융|은행|대출/.test(s)) return '🏦';
-  if (/여행|숙박|호텔/.test(s)) return '✈️';
-  return '🏷️';
+  let p = CAT_SVG[s];
+  if (!p) {
+    if (/마트|편의점|장보/.test(s)) p = CAT_SVG['편의점·마트'];
+    else if (/식|밥|배달|음식/.test(s)) p = CAT_SVG['식비'];
+    else if (/카페|커피|간식|디저트/.test(s)) p = CAT_SVG['카페·간식'];
+    else if (/차|교통|주유|택시/.test(s)) p = CAT_SVG['교통·차량'];
+    else if (/쇼핑|패션|옷/.test(s)) p = CAT_SVG['쇼핑'];
+    else if (/데이트|연애|커플/.test(s)) p = CAT_SVG['데이트비'];
+    else if (/보험|금융|은행|대출/.test(s)) p = CAT_SVG['금융'];
+    else if (/여행|숙박|호텔/.test(s)) p = CAT_SVG['여행·숙박'];
+    else p = '<path d="M4 7a2 2 0 0 1 2-2h5.2a2 2 0 0 1 1.4.6l6.8 6.8a2 2 0 0 1 0 2.8l-4.2 4.2a2 2 0 0 1-2.8 0L5.6 12.6A2 2 0 0 1 5 11.2V7z"/><circle cx="9" cy="9" r="1"/>';
+  }
+  return `<svg class="cat-ic" viewBox="0 0 24 24" aria-hidden="true" style="${colored ? 'color:' + catColor(c) : ''}">${p}</svg>`;
 }
 const CAT_COLOR = { '식비': '#ff7a59', '카페·간식': '#d9915b', '편의점·마트': '#22c55e', '교통·차량': '#3182f6', '쇼핑': '#a855f7', '통신·구독': '#06b6d4',
   '의료·건강': '#f43f5e', '문화·여가': '#f59e0b', '생활·주거': '#94a3b8', '술·유흥': '#ec4899', '데이트비': '#fb7185', '보험': '#6366f1',
@@ -260,7 +278,7 @@ function txRow(r) {
   const amt = (r.currency || 'KRW') === 'KRW' ? `${r.kind === '수입' || r.kind === '취소' ? '+' : '-'}${fmt(r.amount)}원` : `${esc(r.currency)} ${Number(r.amount).toLocaleString('ko-KR', { maximumFractionDigits: 2 })}`;
   const t = String(r.date).slice(11, 16);
   const tag = r.kind === '취소' ? '<span class="tag">취소</span>' : r.kind === '이체' ? '<span class="tag">이체</span>' : r.merchant === '(가게 모름)' ? '<span class="tag warn">확인 필요</span>' : (r.currency || 'KRW') !== 'KRW' ? '<span class="tag">해외</span>' : '';
-  return `<button class="tx" data-act="edit" data-id="${esc(r.id)}"><span class="dot" style="background:color-mix(in srgb,${catColor(r.category)} 18%,var(--bg2));font-size:19px">${catIcon(r.category)}</span>
+  return `<button class="tx" data-act="edit" data-id="${esc(r.id)}"><span class="dot" style="background:color-mix(in srgb,${catColor(r.category)} 16%,var(--bg2));color:${catColor(r.category)}">${catIcon(r.category, false)}</span>
     <span class="m"><b>${esc(r.merchant)}${tag}</b><span class="small muted">${esc(t)} · ${esc(r.category)}${r.payment ? ' · ' + esc(r.payment) : ''}${r.installment && r.installment !== '일시불' ? ' · ' + esc(r.installment) : ''}</span></span>
     <span class="a money num ${r.kind === '수입' || r.kind === '취소' ? 'in' : ''}">${amt}</span></button>`;
 }
@@ -437,7 +455,7 @@ V.stats = () => {
     </div>
   </div>
   <div class="card sec"><h2>카테고리별 지출</h2>${cats.length ? `<div class="donut-wrap">${donut(cats, sm.out)}<div class="legend">${(ui.sAll ? cats : cats.slice(0, 5)).map(([c, v]) =>
-    `<button type="button" class="lr" data-act="statCat" data-v="${esc(c)}"><span class="row" style="gap:10px"><span class="sw" style="background:${catColor(c)}"></span><span>${catIcon(c)} ${esc(c)} <span class="muted small">${Math.round(v / sm.out * 100)}%</span></span></span><b class="money num">${won(v)} <span class="muted">›</span></b></button>`
+    `<button type="button" class="lr" data-act="statCat" data-v="${esc(c)}"><span class="row" style="gap:10px"><span style="width:30px;height:30px;border-radius:10px;background:color-mix(in srgb,${catColor(c)} 16%,var(--bg2));color:${catColor(c)};display:grid;place-items:center;flex:none">${catIcon(c, false)}</span><span>${esc(c)} <span class="muted small">${Math.round(v / sm.out * 100)}%</span></span></span><b class="money num">${won(v)} <span class="muted">›</span></b></button>`
   ).join('')}</div>${cats.length > 5 ? `<button type="button" class="btn" style="margin-top:12px;background:none" data-act="statAll">${ui.sAll ? '접기' : '전체 보기'}</button>` : ''}</div>` : '<div class="empty">이 기간에는 지출이 없어요.</div>'}</div>
   <div class="card sec"><h2>기간별 지출</h2><div class="bars6">${six.map((x, i) => `<div class="b ${i === 5 ? 'cur' : ''}"><span class="money num" style="font-size:11px">${x.v >= 1e4 ? Math.round(x.v / 1e4) + '만' : fmt(x.v)}</span><i style="height:${Math.max(3, x.v / mx * 110)}px"></i>${x.q.start.getMonth() + 1}월</div>`).join('')}</div></div>
   ${shops.length ? `<div class="card sec"><h2>많이 쓴 곳</h2>${shops.map(([n, v], i) => `<button type="button" class="kv" style="width:100%;text-align:left" data-act="statShop" data-v="${esc(n)}"><span>${i + 1}. ${esc(n)}</span><b class="money num">${won(v)} ›</b></button>`).join('')}</div>` : ''}
