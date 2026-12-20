@@ -338,13 +338,13 @@ V.stats = () => {
   <div class="top"><div class="pill" style="flex:1;justify-content:space-between"><button data-act="sOff" data-v="-1" aria-label="이전 기간">${icon('left')}</button><span class="lbl">${esc(p.name)}</span><button data-act="sOff" data-v="1" aria-label="다음 기간" ${ui.sOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${icon('right')}</button></div></div>
   <div class="muted" style="margin-top:12px">${esc(p.label)} 지출</div><div class="big money num">${fmt(sm.out)}<small>원</small></div>
   <p class="muted" style="margin:6px 0 0">${pm.out ? (diff > 0 ? `지난 기간보다 <b class="money" style="color:var(--red)">${won(diff)}</b> 더 썼어요` : diff < 0 ? `지난 기간보다 <b class="money" style="color:var(--good)">${won(-diff)}</b> 덜 썼어요` : '지난 기간과 같아요') : '지난 기간 기록이 없어요'}</p>
-  <div class="card sec"><h2>분류별</h2>${cats.length ? `<div class="donut" style="margin-top:12px">${donut(cats, sm.out)}<div class="legend">${cats.map(([c, v]) => {
+  <div class="card sec"><div class="row between"><h2>분류별</h2><span class="small muted">누르면 내역 보기</span></div>${cats.length ? `<div class="donut" style="margin-top:12px">${donut(cats, sm.out)}<div class="legend">${cats.map(([c, v]) => {
     const b = Number((st.catBudgets || {})[c]) || 0;
-    return `<div class="lr"><span class="sw" style="background:${catColor(c)}"></span><span>${esc(c)} <span class="muted small">${Math.round(v / sm.out * 100)}%</span></span><b class="money num">${won(v)}</b></div>${b ? `<div class="bar ${v / b >= 1 ? 'over' : v / b >= .8 ? 'near' : ''}" style="margin:0 0 6px 20px;height:5px"><i style="width:${Math.min(100, v / b * 100)}%"></i></div>` : ''}`;
+    return `<button type="button" class="lr" style="width:100%;text-align:left" data-act="statCat" data-v="${esc(c)}"><span class="sw" style="background:${catColor(c)}"></span><span>${esc(c)} <span class="muted small">${Math.round(v / sm.out * 100)}%</span></span><b class="money num">${won(v)} ›</b></button>${b ? `<div class="bar ${v / b >= 1 ? 'over' : v / b >= .8 ? 'near' : ''}" style="margin:0 0 6px 20px;height:5px"><i style="width:${Math.min(100, v / b * 100)}%"></i></div>` : ''}`;
   }).join('')}</div></div>` : '<div class="empty">이 기간에는 지출이 없어요.</div>'}</div>
   <div class="card sec"><h2>기간별 지출</h2><div class="bars6">${six.map((x, i) => `<div class="b ${i === 5 ? 'cur' : ''}"><span class="money num" style="font-size:11px">${x.v >= 1e4 ? Math.round(x.v / 1e4) + '만' : fmt(x.v)}</span><i style="height:${Math.max(3, x.v / mx * 110)}px"></i>${x.q.start.getMonth() + 1}월</div>`).join('')}</div></div>
-  ${shops.length ? `<div class="card sec"><h2>많이 쓴 곳</h2>${shops.map(([n, v], i) => `<div class="kv"><span>${i + 1}. ${esc(n)}</span><b class="money num">${won(v)}</b></div>`).join('')}</div>` : ''}
-  ${pays.length ? `<div class="card sec"><h2>결제수단별</h2>${pays.map(([n, v]) => `<div class="kv"><span>${esc(n)}</span><b class="money num">${won(v)}</b></div>`).join('')}</div>` : ''}`;
+  ${shops.length ? `<div class="card sec"><h2>많이 쓴 곳</h2>${shops.map(([n, v], i) => `<button type="button" class="kv" style="width:100%;text-align:left" data-act="statShop" data-v="${esc(n)}"><span>${i + 1}. ${esc(n)}</span><b class="money num">${won(v)} ›</b></button>`).join('')}</div>` : ''}
+  ${pays.length ? `<div class="card sec"><h2>결제수단별</h2>${pays.map(([n, v]) => `<button type="button" class="kv" style="width:100%;text-align:left" data-act="statPay" data-v="${esc(n)}"><span>${esc(n)}</span><b class="money num">${won(v)} ›</b></button>`).join('')}</div>` : ''}`;
 };
 
 function lineChart(pts) {
@@ -616,6 +616,21 @@ function openRules() {
     };
   });
 }
+function openStatList(kind, val) {
+  const p = periodRange(ui.sOff);
+  const rows = S.rows.filter(r => {
+    if (!inRange(r, p.s, p.e) || (r.currency || 'KRW') !== 'KRW') return false;
+    if (r.kind === '수입' || r.kind === '이체') return false;
+    if (kind === 'cat') return (r.category || '기타') === val;
+    if (kind === 'shop') return (r.merchant || '') === val;
+    if (kind === 'pay') return (r.payment || '기타') === val;
+    return false;
+  });
+  const total = rows.reduce((s, r) => s + sign(r) * (Number(r.amount) || 0), 0);
+  sheet(`<div class="row between"><div><h2>${esc(val)}</h2><div class="small muted">${esc(p.label)} · ${rows.length}건 · <span class="money num">${won(total)}</span></div></div><button class="icon-btn" data-act="close" aria-label="닫기" style="border:0;background:none">${icon('x')}</button></div>
+   <p class="small muted" style="margin:10px 0 0">내역을 누르면 바로 분류·금액을 고치거나 삭제할 수 있어요.</p>
+   <div class="list" style="margin-top:8px">${grouped(rows)}</div>`);
+}
 function openConnectHelp() {
   sheet(`<div class="row between"><h2>자동 기록 연결하기</h2><button class="icon-btn" data-act="close" aria-label="닫기" style="border:0;background:none">${icon('x')}</button></div>
    <ol style="padding-left:20px;line-height:1.7">
@@ -682,7 +697,9 @@ const A = {
   del: t => delTx(t.dataset.id),
   close: () => closeSheet(),
   closeBg: (t, e) => { if (e.target === t) closeSheet(); },
-  salary: () => openSalary(), budget: () => openBudget(), cats: () => openCats(), rules: () => openRules(), connect: () => openConnectHelp(),
+  salary: () => openSalary(), budget: () => openBudget(), cats: () => openCats(), rules: () => openRules(),
+  statCat: t => openStatList('cat', t.dataset.v), statShop: t => openStatList('shop', t.dataset.v), statPay: t => openStatList('pay', t.dataset.v),
+  connect: () => openConnectHelp(),
   goSettings: () => { closeSheet(); A.tab({ dataset: { v: 'settings' } }); },
   hideOnb: () => saveSettings({ onboardingHidden: true }),
   asset: t => openAsset(t.dataset.id), recur: t => openRecurring(t.dataset.id),
