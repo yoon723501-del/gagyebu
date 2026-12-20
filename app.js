@@ -38,28 +38,29 @@ const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hi
 
 const BRANDS = [
   { re: /토스|toss/i, bg: '#0064FF', fg: '#fff', lbl: 'T' },
-  { re: /카카오페이|kakaopay/i, bg: '#FEE500', fg: '#191919', lbl: 'pay', sz: 11 },
-  { re: /카카오|프렌즈|저금통|입출금통장/i, bg: '#FEE500', fg: '#191919', lbl: 'B' },
-  { re: /KB|국민|나라사랑/i, bg: '#FFBC00', fg: '#4A433E', lbl: 'KB', sz: 12 },
+  { re: /카카오페이|kakaopay/i, bg: '#FEE500', fg: '#191919', lbl: 'pay', sz: 10 },
+  { re: /카카오|프렌즈|저금통|입출금통장|세이프박스/i, bg: '#FEE500', fg: '#191919', lbl: 'B' },
+  { re: /KB|국민|나라사랑/i, bg: '#575049', fg: '#FFBC00', lbl: 'KB', sz: 12 },
   { re: /신한|ANNIVERSE|쏠|SOL/i, bg: '#0046FF', fg: '#fff', lbl: 'S' },
   { re: /디지로카|롯데|LOCA/i, bg: '#E60012', fg: '#fff', lbl: 'L' },
+  { re: /삼성화재/i, bg: '#0B4EA2', fg: '#fff', lbl: '삼성', sz: 10 },
   { re: /삼성|monimo|모니모/i, bg: '#1428A0', fg: '#fff', lbl: 'S' },
   { re: /현대/i, bg: '#111111', fg: '#fff', lbl: 'H', bd: 'rgba(255,255,255,.22)' },
   { re: /네이버|naver/i, bg: '#03C75A', fg: '#fff', lbl: 'N' },
   { re: /우리/i, bg: '#0067AC', fg: '#fff', lbl: 'W' },
   { re: /하나/i, bg: '#008485', fg: '#fff', lbl: 'H' },
-  { re: /농협|NH/i, bg: '#0055A5', fg: '#fff', lbl: 'NH', sz: 12 },
+  { re: /농협|NH|매직트리/i, bg: '#00A84D', fg: '#fff', lbl: 'NH', sz: 12 },
   { re: /IBK|기업/i, bg: '#005BAC', fg: '#fff', lbl: 'IBK', sz: 10 },
   { re: /케이뱅크|K\s*bank/i, bg: '#1B1C3A', fg: '#fff', lbl: 'K', bd: 'rgba(255,255,255,.16)' },
   { re: /하이패스/i, bg: '#2563EB', fg: '#fff', lbl: 'Hi', sz: 12 },
-  { re: /예가람/i, bg: '#0F766E', fg: '#fff', lbl: '예' },
-  { re: /스마트저축/i, bg: '#4F46E5', fg: '#fff', lbl: '스' },
+  { re: /예가람|빅머니/i, bg: '#E4007F', fg: '#fff', lbl: '예' },
+  { re: /스마트저축|자동차/i, bg: '#F8FAFC', fg: '#E60012', lbl: 'smart', sz: 9 },
 ];
 function brandBadge(name, fallbackIc = 'card', size = 38) {
   const s = String(name || '');
   const b = BRANDS.find(x => x.re.test(s));
-  if (!b) return `<span class="asset-ic" style="width:${size}px;height:${size}px">${icon(fallbackIc)}</span>`;
-  return `<span style="width:${size}px;height:${size}px;border-radius:13px;background:${b.bg};color:${b.fg};display:grid;place-items:center;font-weight:800;font-size:${b.sz || 15}px;letter-spacing:-.04em;flex:none;${b.bd ? 'border:1px solid ' + b.bd : ''}">${esc(b.lbl)}</span>`;
+  if (!b) return `<span class="asset-ic" style="width:${size}px;height:${size}px;border-radius:50%">${icon(fallbackIc)}</span>`;
+  return `<span style="width:${size}px;height:${size}px;border-radius:50%;background:${b.bg};color:${b.fg};display:grid;place-items:center;font-weight:800;font-size:${b.sz || 15}px;letter-spacing:-.04em;flex:none;${b.bd ? 'border:1px solid ' + b.bd : ''}">${esc(b.lbl)}</span>`;
 }
 const isCardPay = pay => /카드|ANNIVERSE|London|LOCA|Toss One|하이패스/i.test(String(pay || '')) && !/통장|은행|머니/i.test(String(pay || ''));
 
@@ -411,13 +412,7 @@ V.assets = () => {
   const pts = [];
   for (let k = months - 1; k >= 0; k--) { const cut = ymd(new Date(t.getFullYear(), t.getMonth() - k + 1, 1)); pts.push({ l: `${new Date(t.getFullYear(), t.getMonth() - k, 1).getMonth() + 1}월`, v: k === 0 ? net : net - flowAfter(cut) }); }
   const rec = st.recurring || [], recSum = rec.reduce((s, r) => s + (r.kind === '수입' ? 0 : Number(r.amount) || 0), 0);
-  return `${banner()}
-  <div class="top" style="justify-content:flex-end;gap:8px"><button class="icon-btn" data-act="asset" aria-label="자산 추가">${icon('plus')}</button><button class="icon-btn" data-act="hide" aria-label="${ui.hide ? '금액 보이기' : '금액 가리기'}">${icon(ui.hide ? 'eyeoff' : 'eye')}</button></div>
-  <div class="muted">순자산</div><div class="big money num">${fmt(net)}<small>원</small></div>
-  <p class="small muted" style="margin:8px 0 0">결제수단을 연결한 통장·카드는 기록된 내역으로 잔액이 저절로 바뀌어요.</p>
-  <div class="sec row between" style="flex-wrap:wrap;gap:10px"><h2>자산 변화</h2><div class="seg">${[[6, '6개월'], [12, '1년'], [0, '전체']].map(([v, l]) => `<button data-act="range" data-v="${v}" aria-pressed="${ui.range === v}">${l}</button>`).join('')}</div></div>
-  <div class="money">${assets.length ? lineChart(pts) : '<div class="empty">자산을 등록하면 변화가 그려져요.</div>'}</div>
-  <div class="sec">${assets.map(a => {
+  const assetRow = a => {
     let sub = `${esc(a.type)}${a.link ? ' · ' + esc(a.link) + ' 연결' : ''}`;
     if (a.type === '대출' && (a.rate || a.endDate)) {
       const parts = [];
@@ -429,9 +424,26 @@ V.assets = () => {
       }
       sub = parts.join(' · ');
     }
-    return `<button class="tx" data-act="${a.type === '대출' ? 'loan' : 'asset'}" data-id="${esc(a.id)}">${brandBadge(a.name + ' ' + (a.link || ''), ASSET_IC[a.type] || 'wallet', 40)}<span class="m"><b>${esc(a.name)}</b><span class="small muted">${sub}</span></span><span class="a money num" style="${isDebt(a) ? 'color:var(--red)' : ''}">${isDebt(a) ? '-' : ''}${won(assetValue(a))}</span></button>`;
-  }).join('')}
-  <button class="task" data-act="asset" style="border-style:dashed;background:none"><span class="ic">${icon('plus')}</span><span style="flex:1"><b>통장·카드·현금 추가</b><span class="small muted">빚(카드값, 대출)까지 넣으면 순자산이 보여요</span></span></button></div>
+    return `<button class="tx" data-act="${a.type === '대출' ? 'loan' : 'asset'}" data-id="${esc(a.id)}">${brandBadge(a.name + ' ' + (a.link || ''), ASSET_IC[a.type] || 'wallet', 38)}<span class="m"><b>${esc(a.name)}</b><span class="small muted">${sub}</span></span><span class="a money num">${won(assetValue(a))}</span></button>`;
+  };
+  const groups = [
+    ['계좌 · 현금', assets.filter(a => a.type === '통장' || a.type === '현금'), false],
+    ['투자', assets.filter(a => a.type === '투자'), false],
+    ['카드', assets.filter(a => a.type === '카드'), true],
+    ['대출', assets.filter(a => a.type === '대출'), true],
+  ].filter(([, list]) => list.length > 0);
+  const groupHtml = groups.map(([title, list, debt]) => {
+    const sum = list.reduce((s, a) => s + assetValue(a), 0);
+    return `<div class="card sec"><div class="row between" style="margin-bottom:8px"><h2>${title}</h2><b class="money num" style="font-size:17px;color:${debt ? 'var(--red)' : 'var(--ink)'}">${won(sum)}</b></div>${list.map(assetRow).join('')}</div>`;
+  }).join('');
+  return `${banner()}
+  <div class="top" style="justify-content:flex-end;gap:8px"><button class="icon-btn" data-act="asset" aria-label="자산 추가">${icon('plus')}</button><button class="icon-btn" data-act="hide" aria-label="${ui.hide ? '금액 보이기' : '금액 가리기'}">${icon(ui.hide ? 'eyeoff' : 'eye')}</button></div>
+  <div class="card" style="margin-top:4px"><div class="small muted">순자산</div><div class="big money num" style="color:${net < 0 ? 'var(--red)' : 'var(--ink)'}">${fmt(net)}<small>원</small></div>
+  <p class="small muted" style="margin:8px 0 0">결제수단을 연결한 통장·카드는 기록된 내역으로 잔액이 저절로 바뀌어요.</p></div>
+  <div class="card sec"><div class="row between" style="flex-wrap:wrap;gap:10px"><h2>자산 변화</h2><div class="seg">${[[6, '6개월'], [12, '1년'], [0, '전체']].map(([v, l]) => `<button data-act="range" data-v="${v}" aria-pressed="${ui.range === v}">${l}</button>`).join('')}</div></div>
+  <div class="money" style="margin-top:8px">${assets.length ? lineChart(pts) : '<div class="empty">자산을 등록하면 변화가 그려져요.</div>'}</div></div>
+  ${groupHtml}
+  <button class="task sec" data-act="asset" style="border-style:dashed;background:none"><span class="ic">${icon('plus')}</span><span style="flex:1"><b>통장·카드·투자·대출 추가</b><span class="small muted">종류별로 자동 분류되어 보여요</span></span></button>
   <div class="card sec"><div class="row between"><div class="row"><span class="asset-ic">${icon('repeat')}</span><div><h2>반복 이체·고정 지출</h2><div class="small muted">${rec.length}건 · 매달 <span class="money">${won(recSum)}</span></div></div></div><button class="icon-btn" data-act="recur" aria-label="고정 지출 추가">${icon('plus')}</button></div>
    ${rec.slice().sort((a, b) => a.day - b.day).map(r => `<button class="kv" style="width:100%;text-align:left" data-act="recur" data-id="${esc(r.id)}"><span>${esc(r.name)} <span class="small muted">매달 ${esc(r.day)}일</span></span><b class="money num">${won(r.amount)}</b></button>`).join('') || '<p class="small muted" style="margin:12px 0 0">월세, 구독료처럼 매달 나가는 돈을 넣으면 달력에 예정으로 보여요.</p>'}</div>`;
 };
