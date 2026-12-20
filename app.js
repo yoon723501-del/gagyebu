@@ -36,6 +36,33 @@ const IC = {
 };
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
 
+const BRANDS = [
+  { re: /토스|toss/i, bg: '#0064FF', fg: '#fff', lbl: 'T' },
+  { re: /카카오페이|kakaopay/i, bg: '#FEE500', fg: '#191919', lbl: 'pay', sz: 11 },
+  { re: /카카오|프렌즈|저금통|입출금통장/i, bg: '#FEE500', fg: '#191919', lbl: 'B' },
+  { re: /KB|국민|나라사랑/i, bg: '#FFBC00', fg: '#4A433E', lbl: 'KB', sz: 12 },
+  { re: /신한|ANNIVERSE|쏠|SOL/i, bg: '#0046FF', fg: '#fff', lbl: 'S' },
+  { re: /디지로카|롯데|LOCA/i, bg: '#E60012', fg: '#fff', lbl: 'L' },
+  { re: /삼성|monimo|모니모/i, bg: '#1428A0', fg: '#fff', lbl: 'S' },
+  { re: /현대/i, bg: '#111111', fg: '#fff', lbl: 'H', bd: 'rgba(255,255,255,.22)' },
+  { re: /네이버|naver/i, bg: '#03C75A', fg: '#fff', lbl: 'N' },
+  { re: /우리/i, bg: '#0067AC', fg: '#fff', lbl: 'W' },
+  { re: /하나/i, bg: '#008485', fg: '#fff', lbl: 'H' },
+  { re: /농협|NH/i, bg: '#0055A5', fg: '#fff', lbl: 'NH', sz: 12 },
+  { re: /IBK|기업/i, bg: '#005BAC', fg: '#fff', lbl: 'IBK', sz: 10 },
+  { re: /케이뱅크|K\s*bank/i, bg: '#1B1C3A', fg: '#fff', lbl: 'K', bd: 'rgba(255,255,255,.16)' },
+  { re: /하이패스/i, bg: '#2563EB', fg: '#fff', lbl: 'Hi', sz: 12 },
+  { re: /예가람/i, bg: '#0F766E', fg: '#fff', lbl: '예' },
+  { re: /스마트저축/i, bg: '#4F46E5', fg: '#fff', lbl: '스' },
+];
+function brandBadge(name, fallbackIc = 'card', size = 38) {
+  const s = String(name || '');
+  const b = BRANDS.find(x => x.re.test(s));
+  if (!b) return `<span class="asset-ic" style="width:${size}px;height:${size}px">${icon(fallbackIc)}</span>`;
+  return `<span style="width:${size}px;height:${size}px;border-radius:13px;background:${b.bg};color:${b.fg};display:grid;place-items:center;font-weight:800;font-size:${b.sz || 15}px;letter-spacing:-.04em;flex:none;${b.bd ? 'border:1px solid ' + b.bd : ''}">${esc(b.lbl)}</span>`;
+}
+const isCardPay = pay => /카드|ANNIVERSE|London|LOCA|Toss One|하이패스/i.test(String(pay || '')) && !/통장|은행|머니/i.test(String(pay || ''));
+
 const CAT_COLOR = { '식비': '#ff7a59', '카페·간식': '#c08457', '편의점·마트': '#30b981', '교통·차량': '#4c8dff', '쇼핑': '#a66bff', '통신·구독': '#20b8cc',
   '의료·건강': '#ff5d73', '문화·여가': '#f0a531', '생활·주거': '#7c8ba5', '술·유흥': '#e2589a', '이체': '#5d6a83', '수입': '#3b82f6', '기타': '#8f9bb3' };
 const catColor = c => CAT_COLOR[c] || ['#6f7cff', '#3fb5a3', '#e07b39', '#c25bd6', '#58a55c'][[...String(c)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 5];
@@ -341,17 +368,30 @@ V.stats = () => {
   const mx = Math.max(1, ...six.map(x => x.v));
   const shops = Object.entries(sm.shops).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const pays = Object.entries(sm.pays).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const assets = st.assets || [];
+  const totalAsset = assets.filter(a => !isDebt(a)).reduce((s, a) => s + assetValue(a), 0);
+  const totalDebt = assets.filter(a => isDebt(a)).reduce((s, a) => s + assetValue(a), 0);
+  const net = totalAsset - totalDebt;
+  const cardSpend = pays.filter(([n]) => isCardPay(n)).reduce((s, [, v]) => s + v, 0);
   return `${banner()}
   <div class="top"><div class="pill" style="flex:1;justify-content:space-between"><button data-act="sOff" data-v="-1" aria-label="이전 기간">${icon('left')}</button><span class="lbl">${esc(p.name)}</span><button data-act="sOff" data-v="1" aria-label="다음 기간" ${ui.sOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${icon('right')}</button></div></div>
   <div class="muted" style="margin-top:12px">${esc(p.label)} 지출</div><div class="big money num">${fmt(sm.out)}<small>원</small></div>
   <p class="muted" style="margin:6px 0 0">${pm.out ? (diff > 0 ? `지난 기간보다 <b class="money" style="color:var(--red)">${won(diff)}</b> 더 썼어요` : diff < 0 ? `지난 기간보다 <b class="money" style="color:var(--good)">${won(-diff)}</b> 덜 썼어요` : '지난 기간과 같아요') : '지난 기간 기록이 없어요'}</p>
+  <div class="card sec">
+    <div class="row between"><h2>순자산 · 카드값</h2><button class="small" style="color:var(--accent);font-weight:600" data-act="tab" data-v="assets">자산 보기 ›</button></div>
+    <div style="margin-top:10px"><span class="small muted">현재 순자산</span><div class="money num" style="font-size:26px;font-weight:800;letter-spacing:-.03em;color:${net < 0 ? 'var(--red)' : 'var(--ink)'}">${won(net)}</div></div>
+    <div class="hero-tiles" style="margin-top:14px">
+      <div class="hero-tile"><span class="small muted">이번 기간 카드값</span><b class="money num">${won(cardSpend)}</b></div>
+      <div class="hero-tile"><span class="small muted">총 자산 / 부채</span><b class="money num" style="font-size:14px"><span class="in">${won(totalAsset)}</span><br><span style="color:var(--red)">-${won(totalDebt)}</span></b></div>
+    </div>
+  </div>
   <div class="card sec"><div class="row between"><h2>분류별</h2><span class="small muted">누르면 내역 보기</span></div>${cats.length ? `<div class="donut" style="margin-top:12px">${donut(cats, sm.out)}<div class="legend">${cats.map(([c, v]) => {
     const b = Number((st.catBudgets || {})[c]) || 0;
     return `<button type="button" class="lr" style="width:100%;text-align:left" data-act="statCat" data-v="${esc(c)}"><span class="sw" style="background:${catColor(c)}"></span><span>${esc(c)} <span class="muted small">${Math.round(v / sm.out * 100)}%</span></span><b class="money num">${won(v)} ›</b></button>${b ? `<div class="bar ${v / b >= 1 ? 'over' : v / b >= .8 ? 'near' : ''}" style="margin:0 0 6px 20px;height:5px"><i style="width:${Math.min(100, v / b * 100)}%"></i></div>` : ''}`;
   }).join('')}</div></div>` : '<div class="empty">이 기간에는 지출이 없어요.</div>'}</div>
   <div class="card sec"><h2>기간별 지출</h2><div class="bars6">${six.map((x, i) => `<div class="b ${i === 5 ? 'cur' : ''}"><span class="money num" style="font-size:11px">${x.v >= 1e4 ? Math.round(x.v / 1e4) + '만' : fmt(x.v)}</span><i style="height:${Math.max(3, x.v / mx * 110)}px"></i>${x.q.start.getMonth() + 1}월</div>`).join('')}</div></div>
   ${shops.length ? `<div class="card sec"><h2>많이 쓴 곳</h2>${shops.map(([n, v], i) => `<button type="button" class="kv" style="width:100%;text-align:left" data-act="statShop" data-v="${esc(n)}"><span>${i + 1}. ${esc(n)}</span><b class="money num">${won(v)} ›</b></button>`).join('')}</div>` : ''}
-  ${pays.length ? `<div class="card sec"><h2>결제수단별</h2>${pays.map(([n, v]) => `<button type="button" class="kv" style="width:100%;text-align:left" data-act="statPay" data-v="${esc(n)}"><span>${esc(n)}</span><b class="money num">${won(v)} ›</b></button>`).join('')}</div>` : ''}`;
+  ${pays.length ? `<div class="card sec"><h2>결제수단별</h2>${pays.map(([n, v]) => `<button type="button" class="kv" style="width:100%;text-align:left" data-act="statPay" data-v="${esc(n)}"><span class="row" style="gap:10px">${brandBadge(n, 'card', 32)}<span>${esc(n)}</span></span><b class="money num">${won(v)} ›</b></button>`).join('')}</div>` : ''}`;
 };
 
 function lineChart(pts) {
@@ -377,7 +417,7 @@ V.assets = () => {
   <p class="small muted" style="margin:8px 0 0">결제수단을 연결한 통장·카드는 기록된 내역으로 잔액이 저절로 바뀌어요.</p>
   <div class="sec row between" style="flex-wrap:wrap;gap:10px"><h2>자산 변화</h2><div class="seg">${[[6, '6개월'], [12, '1년'], [0, '전체']].map(([v, l]) => `<button data-act="range" data-v="${v}" aria-pressed="${ui.range === v}">${l}</button>`).join('')}</div></div>
   <div class="money">${assets.length ? lineChart(pts) : '<div class="empty">자산을 등록하면 변화가 그려져요.</div>'}</div>
-  <div class="sec">${assets.map(a => `<button class="tx" data-act="asset" data-id="${esc(a.id)}"><span class="asset-ic">${icon(ASSET_IC[a.type] || 'wallet')}</span><span class="m"><b>${esc(a.name)}</b><span class="small muted">${esc(a.type)}${a.link ? ' · ' + esc(a.link) + ' 연결' : ''}</span></span><span class="a money num" style="${isDebt(a) ? 'color:var(--red)' : ''}">${isDebt(a) ? '-' : ''}${won(assetValue(a))}</span></button>`).join('')}
+  <div class="sec">${assets.map(a => `<button class="tx" data-act="asset" data-id="${esc(a.id)}">${brandBadge(a.name + ' ' + (a.link || ''), ASSET_IC[a.type] || 'wallet', 40)}<span class="m"><b>${esc(a.name)}</b><span class="small muted">${esc(a.type)}${a.link ? ' · ' + esc(a.link) + ' 연결' : ''}</span></span><span class="a money num" style="${isDebt(a) ? 'color:var(--red)' : ''}">${isDebt(a) ? '-' : ''}${won(assetValue(a))}</span></button>`).join('')}
   <button class="task" data-act="asset" style="border-style:dashed;background:none"><span class="ic">${icon('plus')}</span><span style="flex:1"><b>통장·카드·현금 추가</b><span class="small muted">빚(카드값, 대출)까지 넣으면 순자산이 보여요</span></span></button></div>
   <div class="card sec"><div class="row between"><div class="row"><span class="asset-ic">${icon('repeat')}</span><div><h2>반복 이체·고정 지출</h2><div class="small muted">${rec.length}건 · 매달 <span class="money">${won(recSum)}</span></div></div></div><button class="icon-btn" data-act="recur" aria-label="고정 지출 추가">${icon('plus')}</button></div>
    ${rec.slice().sort((a, b) => a.day - b.day).map(r => `<button class="kv" style="width:100%;text-align:left" data-act="recur" data-id="${esc(r.id)}"><span>${esc(r.name)} <span class="small muted">매달 ${esc(r.day)}일</span></span><b class="money num">${won(r.amount)}</b></button>`).join('') || '<p class="small muted" style="margin:12px 0 0">월세, 구독료처럼 매달 나가는 돈을 넣으면 달력에 예정으로 보여요.</p>'}</div>`;
