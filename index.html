@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <title>차곡차곡</title>
-<meta name="claude:search" content="카드와 은행 결제 알림이 자동으로 쌓이는 개인 가계부 앱입니다. 홈, 달력, 통계, 자산, 설정 탭에서 이번 달 잔액과 수입·지출, 날짜별 내역, 분류별 지출, 예산과 자산 변화를 봅니다. 어두운 남색 화면에 파란 포인트의 모바일 앱 모양입니다.">
+<meta name="claude:search" content="카드와 은행 결제 알림이 자동으로 쌓이는 개인 가계부 앱입니다. 홈, 달력, 통계, 자산, 설정 탭에서 현재 현금과 이번 달 수입·지출, 날짜별 내역, 분류별 지출, 예산과 자산 변화를 봅니다. 어두운 남색 화면에 파란 포인트의 모바일 앱 모양입니다.">
 <meta name="theme-color" content="#101012">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -41,6 +41,9 @@ h2{font-size:18px;margin:0;font-weight:700;letter-spacing:-.025em}
 .icon-btn{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--sub)}
 .big{font-size:38px;font-weight:800;letter-spacing:-.035em;line-height:1.15;margin:6px 0 0}
 .big small{font-size:22px;font-weight:700;margin-left:2px}
+.cash-link{display:flex;align-items:center;gap:2px;width:100%;text-align:left;transition:transform .12s}
+.cash-link:active{transform:scale(.985)}
+.cash-link .i{width:20px;height:20px;color:var(--mute);margin-top:8px}
 .hero-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
 .hero-tile{background:var(--bg2);border-radius:16px;padding:14px 16px;text-align:left;display:flex;flex-direction:column;gap:4px;transition:transform .12s}
 .hero-tile:active,.tx:active,.btn:active{transform:scale(.985)}

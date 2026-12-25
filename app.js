@@ -257,6 +257,9 @@ function assetValue(a) {
   return v;
 }
 const isDebt = a => a.type === '카드' || a.type === '대출';
+const isCashAsset = a => a.type === '통장' || a.type === '현금';
+const cashAssets = () => (S.settings.assets || []).filter(isCashAsset);
+const cashTotal = () => cashAssets().reduce((s, a) => s + assetValue(a), 0);
 const netWorth = () => (S.settings.assets || []).reduce((s, a) => s + (isDebt(a) ? -1 : 1) * assetValue(a), 0);
 
 // ── 화면 그리기 ──
@@ -351,6 +354,7 @@ V.home = () => {
   const todayOut = prows.filter(r => String(r.date).slice(0, 10) === today() && (r.currency || 'KRW') === 'KRW').reduce((a, r) => a + sign(r) * (Number(r.amount) || 0), 0);
   const cardOut = Object.entries(sm.pays).filter(([n]) => isCardPay(n)).reduce((s, [, v]) => s + v, 0);
   const cashOut = Math.max(0, sm.out - cardOut);
+  const cashList = cashAssets(), cashNow = cashTotal();
   const nextTask = firstOpen >= 0 ? tasks[firstOpen] : null;
   let budget = '';
   if (st.budget > 0 && ui.pOff === 0) {
@@ -366,8 +370,9 @@ V.home = () => {
   <div class="top"><div class="pill"><button data-act="pOff" data-v="-1" aria-label="이전 기간">${icon('left')}</button><span class="lbl">${esc(p.name)}</span><button data-act="pOff" data-v="1" aria-label="다음 기간" ${ui.pOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${icon('right')}</button></div>
   <div class="row" style="gap:8px"><button class="icon-btn pri" data-act="addTx" aria-label="내역 추가">${icon('plus')}</button><button class="icon-btn" data-act="hide" aria-label="${ui.hide ? '금액 보이기' : '금액 가리기'}">${icon(ui.hide ? 'eyeoff' : 'eye')}</button><button class="icon-btn" data-act="reload" aria-label="새로 고침">${icon('refresh', ui.loading ? 'spin' : '')}</button></div></div>
   <div class="card" style="margin-top:6px">
-    <div class="row between"><span class="small muted">${esc(p.label)} 잔액</span>${ui.pOff === 0 ? `<span class="badge money">오늘 ${won(todayOut)}</span>` : ''}</div>
-    <div class="big money num">${fmt(sm.inc - sm.out)}<small>원</small></div>
+    <div class="row between"><span class="small muted">현재 현금</span>${ui.pOff === 0 ? `<span class="badge money">오늘 ${won(todayOut)}</span>` : ''}</div>
+    <button class="cash-link" data-act="tab" data-v="assets" aria-label="자산 탭에서 통장·현금 보기"><span class="big money num">${fmt(cashNow)}<small>원</small></span>${icon('right')}</button>
+    <p class="small muted" style="margin:2px 0 0">${cashList.length ? `통장·현금 자산 ${cashList.length}개 합계 · 자산 탭에서 보기` : '자산 탭에서 통장·현금을 등록하면 여기에 보여요'}</p>
     <div class="hero-tiles">
       <button class="hero-tile" data-act="tab" data-v="stats"><span class="small muted">수입</span><b class="money num in">${won(sm.inc)}</b></button>
       <button class="hero-tile" data-act="tab" data-v="stats"><span class="small muted">지출</span><b class="money num">${won(sm.out)}</b></button>
@@ -532,7 +537,7 @@ V.assets = () => {
     return `<button class="tx" data-act="${a.type === '대출' ? 'loan' : 'asset'}" data-id="${esc(a.id)}">${brandBadge(a.name + ' ' + (a.link || ''), ASSET_IC[a.type] || 'wallet', 38)}<span class="m"><b>${esc(a.name)}</b><span class="small muted">${sub}</span></span><span class="a money num">${won(assetValue(a))}</span></button>`;
   };
   const groups = [
-    ['계좌 · 현금', assets.filter(a => a.type === '통장' || a.type === '현금'), false],
+    ['계좌 · 현금', assets.filter(isCashAsset), false],
     ['투자', assets.filter(a => a.type === '투자'), false],
     ['카드', assets.filter(a => a.type === '카드'), true],
     ['대출', assets.filter(a => a.type === '대출'), true],
