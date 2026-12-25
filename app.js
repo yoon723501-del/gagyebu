@@ -107,7 +107,7 @@ const CAT_COLOR = { '식비': '#ff7a59', '카페·간식': '#d9915b', '편의점
   '뷰티·미용': '#e879f9', '경조·선물': '#eab308', '여행·숙박': '#14b8a6', '출장': '#0ea5e9', '금융': '#84cc16', '이체': '#64748b', '수입': '#3b82f6', '기타': '#8b95a1' };
 const catColor = c => CAT_COLOR[c] || ['#6f7cff', '#3fb5a3', '#e07b39', '#c25bd6', '#58a55c'][[...String(c)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 5];
 const DEFAULT_CATS = ['식비', '카페·간식', '편의점·마트', '교통·차량', '쇼핑', '통신·구독', '의료·건강', '문화·여가', '생활·주거', '술·유흥', '이체', '수입', '기타'];
-const DEFAULT_SETTINGS = { startDay: 1, salary: { amount: 0, day: 25 }, budget: 0, catBudgets: {}, customCats: [], assets: [], recurring: [], notify: { each: true, budget: true, nightly: true }, onboardingHidden: false };
+const DEFAULT_SETTINGS = { startDay: 1, salary: { amount: 0, day: 25 }, budget: 0, catBudgets: {}, customCats: [], assets: [], recurring: [], notify: { each: true, budget: true, nightly: true }, onboardingHidden: false, cashGoal: null };
 
 // 양력 공휴일 + 2026·2027 음력 공휴일
 const HOL = { '01-01': '신정', '03-01': '삼일절', '05-05': '어린이날', '06-06': '현충일', '08-15': '광복절', '10-03': '개천절', '10-09': '한글날', '12-25': '성탄절',
@@ -246,10 +246,17 @@ function sums(s, e) {
   return o;
 }
 const sortRows = rows => rows.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+// 기준일 비교: 'YYYY-MM-DD'면 날짜만, 'YYYY-MM-DDTHH:MM'면 시·분까지 비교 (공백은 T로 통일)
+function assetSinceExcluded(sinceRaw, dateRaw) {
+  const since = String(sinceRaw || '').trim().replace(' ', 'T');
+  if (!since) return false;
+  const d = String(dateRaw || '').replace(' ', 'T');
+  return since.indexOf('T') >= 0 ? d.slice(0, since.length) < since : d.slice(0, 10) < since;
+}
 function assetValue(a) {
   let v = Number(a.balance) || 0;
   if (a.link) for (const r of S.rows) {
-    if ((r.currency || 'KRW') !== 'KRW' || r.payment !== a.link || (a.since && String(r.date).slice(0, 10) < a.since)) continue;
+    if ((r.currency || 'KRW') !== 'KRW' || r.payment !== a.link || assetSinceExcluded(a.since, r.date)) continue;
     const x = Number(r.amount) || 0;
     if (a.type === '카드') v += r.kind === '지출' ? x : r.kind === '취소' ? -x : 0;
     else if (a.type !== '대출') v += r.kind === '수입' || r.kind === '취소' ? x : -x;
@@ -261,6 +268,24 @@ const isCashAsset = a => a.type === '통장' || a.type === '현금';
 const cashAssets = () => (S.settings.assets || []).filter(isCashAsset);
 const cashTotal = () => cashAssets().reduce((s, a) => s + assetValue(a), 0);
 const netWorth = () => (S.settings.assets || []).reduce((s, a) => s + (isDebt(a) ? -1 : 1) * assetValue(a), 0);
+// 기준일까지 남은 날 (Asia/Seoul 오늘 기준)
+function ddayText(due) {
+  const m = String(due || '').match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return '';
+  const k = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).match(/(\d{4})-(\d{2})-(\d{2})/);
+  const n = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(+k[1], +k[2] - 1, +k[3])) / 864e5);
+  return n > 0 ? `D-${n}` : n === 0 ? 'D-Day' : `D+${-n}`;
+}
+// 홈 현재 현금 카드 아래 목표/부족액 한 줄 (settings.cashGoal)
+function cashGoalLine(cashNow) {
+  const g = S.settings.cashGoal || {};
+  const amount = Number(g.amount) || 0;
+  if (!(amount > 0)) return '';
+  const diff = amount - cashNow, dd = ddayText(g.due), lbl = String(g.label || '').trim() || '목표 금액';
+  const pre = dd ? dd + ' · ' : '';
+  if (diff > 0) return `<p class="cash-goal money num">${esc(pre + lbl + '까지')} <b>${fmt(diff)}원 부족</b></p>`;
+  return `<p class="cash-goal ok money num">${esc(pre + lbl + ' 준비 완료!')}</p>`;
+}
 
 // ── 화면 그리기 ──
 const TABS = [['home', '홈', 'home'], ['cal', '달력', 'cal'], ['stats', '통계', 'chart'], ['assets', '자산', 'wallet'], ['settings', '설정', 'gear']];
@@ -373,6 +398,7 @@ V.home = () => {
     <div class="row between"><span class="small muted">현재 현금</span>${ui.pOff === 0 ? `<span class="badge money">오늘 ${won(todayOut)}</span>` : ''}</div>
     <button class="cash-link" data-act="tab" data-v="assets" aria-label="자산 탭에서 통장·현금 보기"><span class="big money num">${fmt(cashNow)}<small>원</small></span>${icon('right')}</button>
     <p class="small muted" style="margin:2px 0 0">${cashList.length ? `통장·현금 자산 ${cashList.length}개 합계 · 자산 탭에서 보기` : '자산 탭에서 통장·현금을 등록하면 여기에 보여요'}</p>
+    ${cashGoalLine(cashNow)}
     <div class="hero-tiles">
       <button class="hero-tile" data-act="tab" data-v="stats"><span class="small muted">수입</span><b class="money num in">${won(sm.inc)}</b></button>
       <button class="hero-tile" data-act="tab" data-v="stats"><span class="small muted">지출</span><b class="money num">${won(sm.out)}</b></button>
@@ -759,6 +785,7 @@ function openLoan(id) {
 function openAsset(id) {
   const list = S.settings.assets || [], a = Object.assign({ id: '', name: '', type: '통장', balance: 0, link: '', since: today(), rate: '', principal: 0, endDate: '', payDay: 10 }, list.find(x => x.id === id) || {});
   const pays = Array.from(new Set(S.rows.map(r => r.payment).filter(Boolean)));
+  const sinceVal = v => { const s = String(v || '').trim().replace(' ', 'T'); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s + 'T00:00' : s.slice(0, 16); };
   sheet(`<div class="row between"><h2>${id ? '자산 고치기' : '자산 추가'}</h2><button class="icon-btn" data-act="close" aria-label="닫기" style="border:0;background:none">${icon('x')}</button></div>
    <div class="field"><span>종류</span><div class="chips">${['통장', '현금', '투자', '카드', '대출'].map(t => `<button type="button" class="chip" data-t="${t}" aria-pressed="${t === a.type}">${t}</button>`).join('')}</div></div>
    <label class="field"><span>이름</span><input class="inp" id="a-name" value="${esc(a.name)}" placeholder="예: 카카오뱅크 통장"></label>
@@ -772,6 +799,7 @@ function openAsset(id) {
      <label class="field"><span>만기일 (선택)</span><input class="inp" id="a-end" type="date" value="${esc(a.endDate || '')}"></label>
    </div>
    <label class="field"><span>연결할 결제수단 (선택)</span><select class="inp" id="a-link"><option value="">연결 안 함</option>${pays.map(p => `<option ${p === a.link ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+   <label class="field"><span>기준일 (이 시각 이후 기록만 잔액에 반영 · 비워도 돼요)</span><input class="inp" id="a-since" type="datetime-local" value="${esc(sinceVal(a.since))}"></label>
    <p class="small muted" style="margin:8px 0 0">연결하면 이 결제수단으로 기록된 지출·입금만큼 잔액이 저절로 바뀌어요.</p>
    <div class="btns">${id ? `<button class="btn danger" id="a-del">삭제</button>` : `<button class="btn" data-act="close">취소</button>`}<button class="btn pri" id="a-save">저장</button></div>`, el => {
     let type = a.type; moneyInput(el.querySelector('#a-bal')); moneyInput(el.querySelector('#a-prin'));
@@ -782,7 +810,9 @@ function openAsset(id) {
       el.querySelector('#a-loan-box').style.display = type === '대출' ? '' : 'none';
     });
     el.querySelector('#a-save').onclick = () => {
-      const n = { id: a.id || 'a' + Date.now().toString(36), name: el.querySelector('#a-name').value.trim() || type, type, balance: numVal(el.querySelector('#a-bal')), link: el.querySelector('#a-link').value, since: today(),
+      const rawSince = el.querySelector('#a-since').value, origSince = String(a.since || '').trim().replace(' ', 'T');
+      const sinceOut = !rawSince ? '' : (/^\d{4}-\d{2}-\d{2}$/.test(origSince) && rawSince === origSince + 'T00:00' ? origSince : rawSince);
+      const n = { id: a.id || 'a' + Date.now().toString(36), name: el.querySelector('#a-name').value.trim() || type, type, balance: numVal(el.querySelector('#a-bal')), link: el.querySelector('#a-link').value, since: sinceOut,
         rate: type === '대출' ? Number(el.querySelector('#a-rate').value) || 0 : 0,
         principal: type === '대출' ? numVal(el.querySelector('#a-prin')) : 0,
         endDate: type === '대출' ? el.querySelector('#a-end').value : '',
