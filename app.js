@@ -119,7 +119,7 @@ const holiday = d => HOL[d] || HOL[d.slice(5)] || '';
 let cfg = store.get('cfg', { server: '', key: '', demo: false });
 const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 const isDemo = () => !cfg.server || !cfg.key || cfg.demo;
-let S = { rows: [], rules: {}, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), cats: DEFAULT_CATS, vapid: '', devices: 0 };
+let S = { rows: [], pending: [], rules: {}, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), cats: DEFAULT_CATS, vapid: '', devices: 0 };
 const now0 = new Date();
 let ui = { tab: (location.hash.slice(1) || 'home'), pOff: 0, calY: now0.getFullYear(), calM: now0.getMonth(), calMode: 'month', sel: today(), showPlan: true, sOff: 0, sAll: false, range: 6,
   hide: store.get('hide', false), loading: false, err: '', lastLoad: 0, q: '' };
@@ -157,8 +157,8 @@ function demoData() {
       }
     }
   }
-  rows.push({ id: 'dcx', date: today() + 'T08:10', kind: '취소', amount: 4500, currency: 'KRW', merchant: '스타벅스 역삼점', category: '카페·간식', payment: 'KB국민카드', auto: true });
-  rows.push({ id: 'dunk', date: today() + 'T07:40', kind: '지출', amount: 9900, currency: 'KRW', merchant: '(가게 모름)', category: '기타', payment: '하나카드', auto: true, raw: '하나카드 승인 9,900원 일시불' });
+  rows.push({ id: 'dcx', date: today() + 'T08:10', kind: '취소', amount: 4500, currency: 'KRW', merchant: '스타벅스 역삼점', category: '카페·간식', payment: 'KB국민카드', auto: true, status: '확인필요', raw: 'KB국민카드 승인취소\n스타벅스 역삼점 4,500원 취소' });
+  rows.push({ id: 'dunk', date: today() + 'T07:40', kind: '지출', amount: 9900, currency: 'KRW', merchant: '(가게 모름)', category: '기타', payment: '하나카드', auto: true, status: '확인필요', raw: '하나카드 승인 9,900원 일시불' });
   rows.push({ id: 'dusd', date: today() + 'T03:12', kind: '지출', amount: 20, currency: 'USD', merchant: 'OPENAI', category: '통신·구독', payment: '현대카드', auto: true });
   return { rows, rules: {}, cats: DEFAULT_CATS, vapid: '', devices: 0,
     settings: Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), {
@@ -212,7 +212,8 @@ async function load(quiet) {
   if (!quiet) { ui.loading = true; render(); }
   try {
     const j = await api('load');
-    S = { rows: j.rows || [], rules: j.rules || {}, settings: Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), j.settings || {}), cats: j.cats || DEFAULT_CATS, vapid: j.vapid || '', devices: j.devices || 0 };
+    const allRows = (j.rows || []).filter(r => r.status !== '확인필요');
+    S = { rows: allRows, pending: (j.rows || []).filter(r => r.status === '확인필요'), rules: j.rules || {}, settings: Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), j.settings || {}), cats: j.cats || DEFAULT_CATS, vapid: j.vapid || '', devices: j.devices || 0 };
     S.settings.notify = Object.assign({}, DEFAULT_SETTINGS.notify, S.settings.notify || {});
     if (!isDemo()) store.set('cache', S);
     ui.err = ''; ui.lastLoad = Date.now();
@@ -282,6 +283,43 @@ function txRow(r) {
     <span class="m"><b>${esc(r.merchant)}${tag}</b><span class="small muted">${esc(t)} · ${esc(r.category)}${r.payment ? ' · ' + esc(r.payment) : ''}${r.installment && r.installment !== '일시불' ? ' · ' + esc(r.installment) : ''}</span></span>
     <span class="a money num ${r.kind === '수입' || r.kind === '취소' ? 'in' : ''}">${amt}</span></button>`;
 }
+// ── 확인 대기 (서버에서 상태가 '확인필요'로 온 애매한 알림) ──
+function pendRow(r) {
+  const dt = parseD(r.date), t = String(r.date).slice(11, 16);
+  const amt = (r.currency || 'KRW') === 'KRW' ? `${r.kind === '수입' || r.kind === '취소' ? '+' : '-'}${fmt(r.amount)}원` : `${esc(r.currency)} ${Number(r.amount).toLocaleString('ko-KR', { maximumFractionDigits: 2 })}`;
+  const rawLine = String(r.raw || '').replace(/\s+/g, ' ').trim().slice(0, 70);
+  const label = r.kind === '취소' ? '취소 반영' : r.kind === '수입' ? '수입 반영' : '지출 반영';
+  const meta = [r.kind, r.category, r.payment].filter(Boolean).map(esc).join(' · ');
+  return `<div class="pend-item">
+    <button class="tx" data-act="edit" data-id="${esc(r.id)}"><span class="dot" style="background:color-mix(in srgb,${catColor(r.category)} 16%,var(--bg2));color:${catColor(r.category)}">${catIcon(r.category, false)}</span>
+      <span class="m"><b>${esc(r.merchant || '(가게 모름)')}<span class="tag warn">확인 필요</span></b><span class="small muted">${dt.getMonth() + 1}/${dt.getDate()} ${esc(t)} · ${meta}</span>${rawLine ? `<span class="raw-line">${esc(rawLine)}</span>` : ''}</span>
+      <span class="a money num ${r.kind === '수입' || r.kind === '취소' ? 'in' : ''}">${amt}</span></button>
+    <div class="pend-btns"><button class="btn pri" data-act="pendOk" data-id="${esc(r.id)}">${label}</button><button class="btn" data-act="pendXfer" data-id="${esc(r.id)}">이체</button><button class="btn danger" data-act="pendDel" data-id="${esc(r.id)}">삭제</button></div>
+  </div>`;
+}
+function pendingCard() {
+  const list = sortRows(S.pending || []);
+  if (!list.length) return '';
+  return `<div class="card sec pend" id="pending-card">
+    <div class="row between"><div class="row" style="gap:8px"><h2>확인 대기</h2><span class="badge near num">${list.length}건</span></div><span class="small muted">예산에서 빼 뒀어요</span></div>
+    <p class="small muted" style="margin:6px 0 0">애매한 알림이에요. 확인해서 반영하거나 삭제해 주세요.</p>
+    ${list.map(pendRow).join('')}</div>`;
+}
+async function pendAct(id, mode) {
+  const r = (S.pending || []).find(x => x.id === id); if (!r) return;
+  const idx = S.pending.indexOf(r);
+  if (mode === 'del') {
+    S.pending = S.pending.filter(x => x.id !== id); render();
+    try { await api('delete', { id }); cacheNow(); toast('삭제했어요'); }
+    catch (e) { S.pending.splice(idx, 0, r); render(); toast('삭제하지 못했어요: ' + e.message); }
+    return;
+  }
+  const v = mode === 'xfer' ? { kind: '이체', category: '이체', status: '' } : { status: '' };
+  const tx = Object.assign({}, r, v, { id: r.id });
+  S.pending = S.pending.filter(x => x.id !== id); S.rows.push(Object.assign({}, r, v)); render();
+  try { await api('save', { tx }); cacheNow(); toast(mode === 'xfer' ? '이체로 확정했어요' : (r.kind === '취소' ? '취소로 반영했어요' : r.kind === '수입' ? '수입으로 반영했어요' : '지출로 반영했어요')); }
+  catch (e) { S.rows = S.rows.filter(x => x.id !== id); S.pending.splice(idx, 0, r); render(); toast('저장하지 못했어요: ' + e.message); }
+}
 function grouped(rows, limit) {
   const list = sortRows(rows).slice(0, limit || 9999);
   if (!list.length) return `<div class="empty">아직 기록이 없어요.<br>결제 알림이 오면 여기에 자동으로 쌓여요.</div>`;
@@ -324,7 +362,7 @@ V.home = () => {
       <div class="bar ${stCls}" style="height:12px"><i style="width:${Math.min(100, used * 100).toFixed(1)}%"></i></div>
       <div class="row between small" style="margin-top:10px"><span class="muted money">예산 ${won(st.budget)}</span><span class="money" style="font-weight:600;color:${left > 0 ? 'var(--accent)' : 'var(--red)'}">${left > 0 ? `하루 ${won(left / daysLeft)} 가능` : `${daysLeft}일 남음`}</span></div></div>`;
   }
-  return `${banner()}
+  return `${banner()}${pendingCard()}
   <div class="top"><div class="pill"><button data-act="pOff" data-v="-1" aria-label="이전 기간">${icon('left')}</button><span class="lbl">${esc(p.name)}</span><button data-act="pOff" data-v="1" aria-label="다음 기간" ${ui.pOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${icon('right')}</button></div>
   <div class="row" style="gap:8px"><button class="icon-btn pri" data-act="addTx" aria-label="내역 추가">${icon('plus')}</button><button class="icon-btn" data-act="hide" aria-label="${ui.hide ? '금액 보이기' : '금액 가리기'}">${icon(ui.hide ? 'eyeoff' : 'eye')}</button><button class="icon-btn" data-act="reload" aria-label="새로 고침">${icon('refresh', ui.loading ? 'spin' : '')}</button></div></div>
   <div class="card" style="margin-top:6px">
@@ -566,7 +604,7 @@ function moneyInput(el) {
 }
 
 function openTx(id, preset) {
-  const cur = id ? S.rows.find(r => r.id === id) : null;
+  const cur = id ? (S.rows.find(r => r.id === id) || (S.pending || []).find(r => r.id === id)) : null;
   const t = Object.assign({ kind: '지출', amount: '', currency: 'KRW', merchant: '', category: '식비', payment: '', date: (preset && preset.date) || (ui.tab === 'cal' && ui.sel !== today() ? ui.sel + 'T12:00' : ymd(new Date()) + 'T' + pad(new Date().getHours()) + ':' + pad(new Date().getMinutes())), memo: '', installment: '' }, cur || {}, preset || {});
   const cats = Array.from(new Set([...(S.cats || DEFAULT_CATS), ...S.rows.map(r => r.category).filter(Boolean)]));
   const pays = Array.from(new Set(S.rows.map(r => r.payment).filter(Boolean)));
@@ -600,25 +638,28 @@ function openTx(id, preset) {
       const v = collect();
       if (!v.amount) { amt.focus(); toast('금액을 넣어 주세요'); return; }
       const learn = !!(el.querySelector('#f-learn') || {}).checked;
-      const tx = Object.assign({}, cur || {}, v, { id: cur ? cur.id : '' });
+      const wasPending = !!(cur && cur.status === '확인필요');
+      const tx = Object.assign({}, cur || {}, v, { id: cur ? cur.id : '' }, wasPending ? { status: '' } : {});
       const tmpId = cur ? cur.id : 'tmp' + Date.now();
       const old = cur ? Object.assign({}, cur) : null;
-      if (cur) Object.assign(cur, v); else S.rows.push(Object.assign({ auto: false }, tx, { id: tmpId }));
+      if (cur) { Object.assign(cur, wasPending ? { status: '' } : {}); if (wasPending) { S.pending = (S.pending || []).filter(x => x.id !== cur.id); S.rows.push(cur); } else Object.assign(cur, v); } else S.rows.push(Object.assign({ auto: false }, tx, { id: tmpId }));
       if (learn) S.rules[v.merchant] = v.category;
-      closeSheet(); render(); toast(cur ? '고쳤어요' : '추가했어요');
+      closeSheet(); render(); toast(cur ? (wasPending ? '확인해서 반영했어요' : '고쳤어요') : '추가했어요');
       try { const j = await api('save', { tx, learn }); const r = S.rows.find(x => x.id === tmpId); if (r && j.id) r.id = j.id; cacheNow(); }
-      catch (e) { if (old) Object.assign(cur, old); else S.rows = S.rows.filter(x => x.id !== tmpId); render(); toast('저장하지 못했어요: ' + e.message); }
+      catch (e) { if (old) { Object.assign(cur, old); if (wasPending) { S.rows = S.rows.filter(x => x.id !== cur.id); S.pending = (S.pending || []).concat([cur]); } } else S.rows = S.rows.filter(x => x.id !== tmpId); render(); toast('저장하지 못했어요: ' + e.message); }
     };
   });
 }
 async function delTx(id) {
-  const r = S.rows.find(x => x.id === id); if (!r) return;
-  S.rows = S.rows.filter(x => x.id !== id); closeSheet(); render();
+  const fromPending = (S.pending || []).find(x => x.id === id);
+  const r = fromPending || S.rows.find(x => x.id === id); if (!r) return;
+  if (fromPending) S.pending = S.pending.filter(x => x.id !== id); else S.rows = S.rows.filter(x => x.id !== id);
+  closeSheet(); render();
   try {
     await api('delete', { id });
     cacheNow();
-    toast('삭제했어요', '되돌리기', async () => { S.rows.push(r); render(); try { await api('delete', { id, undo: true, row: r }); cacheNow(); } catch (e) { toast('되돌리지 못했어요'); load(true); } });
-  } catch (e) { S.rows.push(r); render(); toast('삭제하지 못했어요: ' + e.message); }
+    toast('삭제했어요', '되돌리기', async () => { if (fromPending) S.pending.push(r); else S.rows.push(r); render(); try { await api('delete', { id, undo: true, row: r }); cacheNow(); } catch (e) { toast('되돌리지 못했어요'); load(true); } });
+  } catch (e) { if (fromPending) S.pending.push(r); else S.rows.push(r); render(); toast('삭제하지 못했어요: ' + e.message); }
 }
 function cacheNow() { if (!isDemo()) store.set('cache', S); }
 
@@ -904,6 +945,7 @@ const A = {
   day: t => { ui.sel = t.dataset.v; const d = parseD(ui.sel); ui.calY = d.getFullYear(); ui.calM = d.getMonth(); ui.q = ''; render(); },
   addTx: () => openTx(null), edit: t => openTx(t.dataset.id),
   del: t => delTx(t.dataset.id),
+  pendOk: t => pendAct(t.dataset.id, 'ok'), pendXfer: t => pendAct(t.dataset.id, 'xfer'), pendDel: t => pendAct(t.dataset.id, 'del'),
   close: () => closeSheet(),
   closeBg: (t, e) => { if (e.target === t) closeSheet(); },
   salary: () => openSalary(), budget: () => openBudget(), cats: () => openCats(), rules: () => openRules(),
@@ -949,7 +991,7 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyThem
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (TABS.some(t => t[0] === h) && h !== ui.tab) { ui.tab = h; render(); } });
 
 // ── 시작 ──
-if (!isDemo()) { const c = store.get('cache', null); if (c && c.rows) { S = c; ui.lastLoad = 0; } }
+if (!isDemo()) { const c = store.get('cache', null); if (c && c.rows) { S = c; S.pending = S.pending || []; ui.lastLoad = 0; } }
 render();
 load(!isDemo() && S.rows.length > 0);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !inFrame) {
