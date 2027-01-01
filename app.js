@@ -572,10 +572,10 @@ V.home = () => {
     </div>
     ${sm.out > 0 || sm.xfer || sm.foreign.length ? `<div class="flow-meta small muted money num">${sm.out > 0 ? `<span>카드 <b>${won(cardOut)}</b> · 통장·현금 <b>${won(cashOut)}</b></span>` : ''}${sm.xfer ? `<span>이체 ${won(sm.xfer)} 제외</span>` : ''}${sm.foreign.length ? `<span>해외 ${sm.foreign.length}건 확인 필요</span>` : ''}</div>` : ''}
   </div>
+  ${budget}
   <div class="card sec cal-card">${calGrid(p.s, p.e, { sel: selH, plan: ui.showPlan })}</div>
   ${dayCard(selH, allow)}
   ${pendingCard()}
-  ${budget}
   ${!st.onboardingHidden && nextTask ? `<div class="card sec row between" style="padding:12px 14px;gap:10px"><button class="row" style="flex:1;text-align:left;gap:10px" data-act="${nextTask[0]}"><span class="badge">${doneN}/3</span><span style="font-size:14px;font-weight:700">${nextTask[1]} ›</span></button><button class="icon-btn" style="border:0;background:none;width:40px;height:40px" data-act="hideOnb" aria-label="처음 할 일 닫기">${icon('x')}</button></div>` : ''}
   ${unknown.length ? `<button class="task sec" data-act="edit" data-id="${esc(unknown[0].id)}"><span class="ic" style="color:var(--warn)">${icon('search')}</span><span style="flex:1"><b>가게 이름 없는 내역 ${unknown.length}건</b></span>${icon('right')}</button>` : ''}
   <div class="card sec"><div class="row between" style="margin-bottom:6px"><h2>최근 내역</h2><button class="small text-btn" style="color:var(--accent);font-weight:600" data-act="tab" data-v="cal">전체 보기 ›</button></div>
