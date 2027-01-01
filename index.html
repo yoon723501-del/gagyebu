@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <title>차곡차곡</title>
 <meta name="claude:search" content="카드와 은행 결제 알림이 자동으로 쌓이는 개인 가계부 앱입니다. 홈, 달력, 통계, 자산, 설정 탭에서 현재 현금과 이번 달 수입·지출, 날짜별 내역, 분류별 지출, 예산과 자산 변화를 봅니다. 어두운 남색 화면에 파란 포인트의 모바일 앱 모양입니다.">
-<meta name="theme-color" content="#101012">
+<meta name="theme-color" content="#0d1322">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="차곡차곡">
-<link rel="manifest" href="manifest.webmanifest?v=9">
+<link rel="manifest" href="manifest.webmanifest?v=10">
 <link rel="apple-touch-icon" sizes="180x180" href="chagok-icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="chagok-icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-:root{color-scheme:dark;--bg:#101012;--bg2:#202027;--card:#17171c;--card2:#23232b;--line:rgba(255,255,255,.07);--ink:#f2f4f6;--sub:#8b95a1;--mute:#6b7684;--accent:#3182f6;--accent2:#1b64da;--in:#3182f6;--red:#f04452;--sat:#4e95ff;--good:#00c471;--warn:#ff9f1a;--shadow:0 12px 32px rgba(0,0,0,.45);--r:24px}
-:root[data-theme=light]{color-scheme:light;--bg:#f2f4f6;--bg2:#f2f4f6;--card:#ffffff;--card2:#e8ebef;--line:#e5e8eb;--ink:#191f28;--sub:#6b7684;--mute:#8b95a1;--accent:#3182f6;--accent2:#1b64da;--in:#3182f6;--red:#f04452;--sat:#3182f6;--good:#00b86b;--warn:#f59e0b;--shadow:0 8px 24px rgba(15,23,42,.08)}
+:root{color-scheme:dark;--bg:#0d1322;--bg2:#1b2338;--card:#151d30;--card2:#242e49;--line:rgba(160,180,230,.09);--ink:#eef1f7;--sub:#8e98ad;--mute:#67718a;--accent:#6c93ff;--accent2:#5079f0;--in:#6ea8ff;--red:#ff7b70;--sat:#6ea8ff;--good:#2fcf8a;--warn:#ffc15c;--shadow:0 12px 32px rgba(0,0,0,.5);--r:22px}
+:root[data-theme=light]{color-scheme:light;--bg:#f3f4f6;--bg2:#f3f4f6;--card:#ffffff;--card2:#e8ebf1;--line:#eaecf0;--ink:#14171f;--sub:#646b78;--mute:#8b929e;--accent:#2f6bff;--accent2:#1f55d6;--in:#2f6bff;--red:#e5484d;--sat:#2f6bff;--good:#0e8f63;--warn:#d98b06;--shadow:0 8px 24px rgba(15,23,42,.07)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow-x:clip;word-break:keep-all}
 [hidden]{display:none!important}
@@ -55,7 +55,7 @@ h2{font-size:18px;margin:0;font-weight:700;letter-spacing:-.025em}
 .hero-tile{background:var(--bg2);border-radius:16px;padding:14px 16px;text-align:left;display:flex;flex-direction:column;gap:4px;transition:transform .12s}
 .hero-tile:active,.tx:active,.btn:active{transform:scale(.985)}
 .hero-tile b{font-size:18px;font-weight:700;letter-spacing:-.02em}
-.badge{display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(49,130,246,.14);color:var(--accent)}
+.badge{display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
 .badge.near{background:rgba(255,159,26,.16);color:var(--warn)}
 .badge.over{background:rgba(240,68,82,.16);color:var(--red)}
 .split{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:18px}
@@ -64,7 +64,7 @@ h2{font-size:18px;margin:0;font-weight:700;letter-spacing:-.025em}
 .split b{display:block;font-size:19px;margin-top:2px}
 .in{color:var(--in)}
 .bar{height:10px;background:var(--bg2);border-radius:99px;overflow:hidden;position:relative}
-.bar>i{display:block;height:100%;background:linear-gradient(90deg,#3182f6,#5aa2ff);border-radius:99px;transition:width .35s ease}
+.bar>i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .35s ease}
 .bar.over>i{background:linear-gradient(90deg,#f04452,#ff6b78)}
 .bar.near>i{background:linear-gradient(90deg,#ff9f1a,#ffbe55)}
 .bar.fixed>i{background:linear-gradient(90deg,#00b86b,#3ddc97)}
@@ -105,7 +105,7 @@ h2{font-size:18px;margin:0;font-weight:700;letter-spacing:-.025em}
 .empty{padding:36px 12px;text-align:center;color:var(--sub)}
 .icon-btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:8px 14px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent,var(--bg) 38%)}
-nav.tabs .in2{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);background:rgba(23,23,28,.86);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:999px;padding:5px;box-shadow:var(--shadow)}
+nav.tabs .in2{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);background:rgba(30,39,62,.88);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:999px;padding:5px;box-shadow:var(--shadow)}
 :root[data-theme=light] nav.tabs .in2{background:rgba(255,255,255,.9)}
 nav.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 5px;border-radius:999px;color:var(--sub);font-size:11px;font-weight:600}
 nav.tabs button[aria-current=page]{background:var(--card2);color:var(--ink)}
@@ -187,6 +187,43 @@ pre.raw{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;backgr
 .tl-box{margin-top:10px;padding:15px 16px;border-radius:16px;border:1px solid var(--line);background:var(--card)}
 .hide-amt .money{filter:blur(9px)}
 svg.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+/* v7: 흐름 카드 + 주 합계 달력 */
+.flow{padding:18px 18px 16px}
+.flow .big{margin-top:2px;font-size:34px}.flow .big.long{font-size:30px}.flow .big.xlong{font-size:26px}
+.flow-meta{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:10px}.flow-meta b{color:var(--ink)}
+.cmp{display:inline-block;margin-top:8px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:700;background:var(--bg2);color:var(--sub)}
+.cmp.good{background:color-mix(in srgb,var(--good) 14%,transparent);color:var(--good)}
+.cmp.bad{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+.top-bud{display:block;margin-top:8px;font-size:14px;color:var(--sub);text-align:left;min-height:32px}
+.top-bud b{color:var(--ink);font-weight:800}.top-bud b.acc{color:var(--accent)}.top-bud b.bad{color:var(--red)}
+.pace-box{position:relative;height:64px;margin-top:12px}
+.pace-box svg{width:100%;height:100%;display:block;overflow:visible}
+.pc-cur{fill:none;stroke:var(--accent);stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+.pc-area{fill:var(--accent);opacity:.1}
+.pc-prev{fill:none;stroke:var(--mute);stroke-width:1.8;stroke-dasharray:4 4}
+.pc-bud{stroke:var(--red);stroke-width:1.2;stroke-dasharray:3 4;opacity:.75}
+.pc-dot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--accent);border:2px solid var(--card)}
+.pc-leg{display:flex;gap:12px;margin-top:8px;font-size:12px}
+.pc-leg span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.pc-leg i{display:block;width:14px}.pc-leg .l-cur{height:3px;border-radius:2px;background:var(--accent)}
+.pc-leg .l-prev{border-top:2px dashed var(--mute)}.pc-leg .l-bud{border-top:1.5px dashed var(--red)}
+.flow .hero-tiles{margin-top:12px;gap:8px}
+.flow .hero-tile{padding:9px 13px;gap:1px;border-radius:14px}.flow .hero-tile b{font-size:16px}
+.cal-card{padding:10px 8px 6px}
+.cal.wk{grid-template-columns:repeat(7,minmax(0,1fr)) 36px;margin-top:0}
+.cal.wk .wd{font-size:12px;padding:4px 0 6px}
+.cal.wk .wd.wt-h{color:var(--mute)!important;text-align:right;padding-right:4px}
+.cal.wk .d{min-height:58px;padding:3px 0;border-radius:12px}
+.cal.wk .d .n{width:28px;height:28px;font-size:14px}
+.cal.wk .d.blank{pointer-events:none}
+.cal.wk .d.fut .n{opacity:.45}
+.cal.wk .d.today .n{opacity:1}
+.cal.wk .d .o{color:var(--sub)}
+.cal .wt{font-size:10.5px;font-weight:700;color:var(--sub);text-align:right;padding:9px 4px 0 0;white-space:nowrap;letter-spacing:-.04em;border-left:1px solid var(--line)}
+.cal .plan-dot{width:6px;height:6px;border-radius:50%;border:1.5px dashed var(--warn);margin-top:2px}
+.cal.wk .d .plan{border-color:var(--warn);color:var(--warn)}
+.day-card .allow{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:10px 14px;border-radius:14px;background:var(--bg2);font-size:14px;color:var(--sub)}
+.day-card .allow b{color:var(--accent);font-weight:800;font-size:15px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>

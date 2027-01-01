@@ -1,6 +1,6 @@
 /* 내 가계부 — 화면 코드. 데이터는 본인 구글 시트(Apps Script)에 있고, 이 파일에는 데이터가 없어요. */
 {
-const VERSION = 6;
+const VERSION = 7;
 const GUIDE_URL = window.GUIDE_URL || '';
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -129,7 +129,7 @@ let theme = store.get('theme', 'dark');
 function applyTheme() {
   const t = theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme;
   document.documentElement.dataset.theme = t;
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'light' ? '#f2f4f6' : '#101012';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'light' ? '#f3f4f6' : '#0d1322';
 }
 applyTheme();
 
@@ -420,6 +420,88 @@ function grouped(rows, limit) {
 
 // 긴 금액은 글자를 줄여 한 줄에 들어가게
 const longCls = n => { const l = fmt(n).length; return l >= 13 ? ' xlong' : l >= 10 ? ' long' : ''; };
+
+// ── 달력 칸: 작은 금액, 주 합계 열 ──
+const cFmt = n => n >= 1e8 ? (Math.round(n / 1e7) / 10).toLocaleString('ko-KR') + '억' : n >= 1e6 ? fmt(n / 1e4) + '만' : n >= 1e4 ? (Math.round(n / 1e3) / 10) + '만' : fmt(n);
+function dayTotals(s, e) {
+  const by = {};
+  for (const r of S.rows) { const d = String(r.date).slice(0, 10); if (d < s || d >= e || (r.currency || 'KRW') !== 'KRW') continue; const o = by[d] || (by[d] = { out: 0, inc: 0 }); if (r.kind === '수입') o.inc += Number(r.amount) || 0; else if (r.kind !== '이체') o.out += sign(r) * (Number(r.amount) || 0); }
+  return by;
+}
+const plansOn = (d, showPlan) => showPlan && d >= today() ? (S.settings.recurring || []).filter(x => { const dt = parseD(d), dim = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate(); return Number(x.day) === dt.getDate() || (Number(x.day) > dim && dt.getDate() === dim); }) : [];
+// s~e(끝 제외) 기간을 일요일부터 한 주씩 그린다. blank: 기간 밖 칸을 비울지
+function calGrid(s, e, o = {}) {
+  const by = dayTotals(s, e), t = today(), start = parseD(s), last = new Date(parseD(e).getTime() - 864e5);
+  const g0 = new Date(start.getFullYear(), start.getMonth(), start.getDate() - start.getDay());
+  const crossMonth = start.getDate() !== 1;
+  let html = WD.map(w => `<div class="wd">${w}</div>`).join('') + '<div class="wd wt-h">주</div>', wk = 0;
+  for (let i = 0; ; i++) {
+    const dt = new Date(g0.getFullYear(), g0.getMonth(), g0.getDate() + i), d = ymd(dt);
+    if (i % 7 === 0 && dt > last) break;
+    const inP = d >= s && d < e;
+    if (!inP) { html += '<div class="d blank"></div>'; }
+    else {
+      const v = by[d], hn = holiday(d), pl = plansOn(d, o.plan);
+      if (v) wk += v.out;
+      const cls = ['d', dt.getDay() === 0 ? 'sun' : '', dt.getDay() === 6 ? 'sat' : '', d === t ? 'today' : '', d === o.sel ? 'sel' : '', hn ? 'hol' : '', d > t ? 'fut' : ''].join(' ');
+      const num = crossMonth && dt.getDate() === 1 ? `${dt.getMonth() + 1}/1` : dt.getDate();
+      html += `<button class="${cls}" data-act="day" data-v="${d}" aria-label="${dt.getMonth() + 1}월 ${dt.getDate()}일${v && v.out ? ' 지출 ' + fmt(v.out) + '원' : ''}"><span class="n">${num}</span>${o.full && hn ? `<span class="hn">${esc(hn)}</span>` : ''}${v && v.inc ? `<span class="p money num">+${cFmt(v.inc)}</span>` : ''}${v && v.out > 0 ? `<span class="o money num">${cFmt(v.out)}</span>` : ''}${pl.length ? (o.full ? `<span class="plan">예정 ${pl.length}</span>` : '<span class="plan-dot" aria-hidden="true"></span>') : ''}</button>`;
+    }
+    if (i % 7 === 6) { html += `<div class="wt money num">${wk > 0 ? cFmt(wk) : ''}</div>`; wk = 0; }
+  }
+  return `<div class="cal wk">${html}</div>`;
+}
+// 오늘까지 쓴 돈(미래 날짜 제외)
+const outUntil = (s, e) => { let v = 0; for (const r of S.rows) { if (!inRange(r, s, e) || (r.currency || 'KRW') !== 'KRW' || r.kind === '수입' || r.kind === '이체') continue; v += sign(r) * (Number(r.amount) || 0); } return v; };
+// 지난 기간과 비교: 현재 기간이면 같은 날짜까지, 지난 기간이면 전체
+function compareLast(p, off) {
+  const q = periodRange(off - 1);
+  if (!S.rows.some(r => inRange(r, q.s, q.e) && r.kind !== '수입' && r.kind !== '이체')) return null;
+  let cur, prev;
+  if (off === 0) {
+    const n = Math.floor((new Date() - p.start) / 864e5) + 1;
+    const cut = ymd(new Date(Math.min(q.end.getTime(), new Date(q.start.getFullYear(), q.start.getMonth(), q.start.getDate() + n).getTime())));
+    cur = outUntil(p.s, ymd(new Date(Date.now() + 864e5))); prev = outUntil(q.s, cut);
+  } else { cur = outUntil(p.s, p.e); prev = outUntil(q.s, q.e); }
+  return { diff: cur - prev, q, now: off === 0 };
+}
+function cmpLine(c) {
+  if (!c) return '';
+  const a = Math.abs(c.diff), when = c.now ? '지난달 이맘때' : '지난달';
+  if (a < 1000) return `<span class="cmp">${when}와 비슷해요</span>`;
+  return c.diff < 0 ? `<span class="cmp good money num">${when}보다 ${won(a)} 덜 ${c.now ? '쓰는 중' : '썼어요'}</span>` : `<span class="cmp bad money num">${when}보다 ${won(a)} 더 ${c.now ? '쓰는 중' : '썼어요'}</span>`;
+}
+// 누적 지출 흐름: 이번 기간(실선), 지난 기간(점선), 예산(빨간 점선)
+function paceChart(p, off, budget) {
+  const q = periodRange(off - 1), N = p.days;
+  const cum = (s, days, upto) => { const by = dayTotals(s, ymd(new Date(parseD(s).getTime() + (days + 1) * 864e5))); const a = []; let v = 0; for (let i = 0; i < Math.min(days, upto); i++) { const d = ymd(new Date(parseD(s).getFullYear(), parseD(s).getMonth(), parseD(s).getDate() + i)); v += Math.max(0, (by[d] || {}).out || 0); a.push(v); } return a; };
+  const elapsed = off === 0 ? Math.min(N, Math.floor((new Date() - p.start) / 864e5) + 1) : N;
+  const cur = cum(p.s, N, elapsed);
+  const hasPrev = S.rows.some(r => inRange(r, q.s, q.e) && r.kind !== '수입' && r.kind !== '이체');
+  const prev = hasPrev ? cum(q.s, q.days, q.days) : [];
+  const mx = Math.max(budget || 0, cur[cur.length - 1] || 0, prev[prev.length - 1] || 0) * 1.08;
+  if (!(mx > 0) || !cur.length) return '';
+  const W = 320, H = 64, X = i => (N <= 1 ? 0 : i / (N - 1)) * W, Y = v => H - 3 - v / mx * (H - 8);
+  const path = a => a.map((v, i) => (i ? 'L' : 'M') + X(Math.min(i, N - 1)).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ');
+  const lastX = X(cur.length - 1), lastY = Y(cur[cur.length - 1]);
+  const area = path(cur) + ` L${lastX.toFixed(1)},${H} L0,${H} Z`;
+  return `<div class="pace-box" role="img" aria-label="누적 지출 흐름${hasPrev ? ', 지난달과 비교' : ''}">
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      ${budget > 0 ? `<line x1="0" x2="${W}" y1="${Y(budget).toFixed(1)}" y2="${Y(budget).toFixed(1)}" class="pc-bud" vector-effect="non-scaling-stroke"/>` : ''}
+      ${prev.length ? `<path d="${path(prev)}" class="pc-prev" vector-effect="non-scaling-stroke"/>` : ''}
+      <path d="${area}" class="pc-area"/><path d="${path(cur)}" class="pc-cur" vector-effect="non-scaling-stroke"/>
+    </svg><i class="pc-dot" style="left:${(lastX / W * 100).toFixed(1)}%;top:${(lastY / H * 100).toFixed(1)}%"></i></div>
+    <div class="pc-leg small muted"><span><i class="l-cur"></i>${off === 0 ? '이번 달' : '이 기간'}</span>${prev.length ? '<span><i class="l-prev"></i>지난달</span>' : ''}${budget > 0 ? '<span><i class="l-bud"></i>예산</span>' : ''}</div>`;
+}
+function dayCard(sel, allow) {
+  const rows = sortRows(S.rows.filter(r => String(r.date).slice(0, 10) === sel)), pl = plansOn(sel, ui.showPlan), dt = parseD(sel);
+  const v = rows.filter(r => (r.currency || 'KRW') === 'KRW' && r.kind !== '수입' && r.kind !== '이체').reduce((a, r) => a + sign(r) * r.amount, 0);
+  return `<div class="card sec day-card"><div class="row between"><h2>${dt.getMonth() + 1}월 ${dt.getDate()}일 ${WD[dt.getDay()]}요일${sel === today() ? ' <span class="muted" style="font-weight:600">· 오늘</span>' : ''}</h2><span class="money num muted">${v > 0 ? '-' + won(v) : ''}</span></div>
+    ${allow || ''}
+    ${pl.map(x => `<div class="tx" style="opacity:.65"><span class="dot" style="background:transparent;border:1.5px dashed var(--mute);color:var(--sub)">${icon('repeat')}</span><span class="m"><b>${esc(x.name)} <span class="tag">예정</span></b><span class="small muted">매달 ${esc(x.day)}일</span></span><span class="a money num">-${fmt(x.amount)}원</span></div>`).join('')}
+    <div class="list" style="margin-top:2px">${rows.length ? rows.map(txRow).join('') : pl.length ? '' : '<div class="empty" style="padding:18px 0 8px">기록이 없어요</div>'}</div></div>`;
+}
+
 const V = {};
 V.home = () => {
   const p = periodRange(ui.pOff), sm = sums(p.s, p.e), st = S.settings;
@@ -461,30 +543,43 @@ V.home = () => {
       </div>` : ''}
     </div>`;
   }
+  const cmp = compareLast(p, ui.pOff);
+  const selH = ui.sel >= p.s && ui.sel < p.e ? ui.sel : (today() >= p.s && today() < p.e ? today() : ymd(new Date(p.end.getTime() - 864e5)));
+  let topBudget = '', allow = '';
+  if (st.budget > 0 && ui.pOff === 0) {
+    const bs = budgetSplit(S.rows, st, p.s, p.e, sm.out), left = st.budget - sm.out;
+    const daysLeft = Math.max(1, Math.ceil((p.end - new Date()) / 864e5)), vLeft = bs.varBudget - bs.varSpent;
+    topBudget = `<button class="top-bud money num" data-act="budget" aria-label="예산 바꾸기">${left >= 0 ? `남은 예산 <b>${won(left)}</b>` : `예산 <b class="bad">${won(-left)} 초과</b>`}${vLeft > 0 ? ` · 하루 <b class="acc">${won(vLeft / daysLeft)}</b>` : ''}</button>`;
+    if (vLeft > 0 && selH === today()) allow = `<div class="allow"><span>오늘 쓸 수 있는 돈</span><b class="money num">${won(vLeft / daysLeft)}</b></div>`;
+  }
   const nowStr = ymd(new Date()) + 'T' + pad(new Date().getHours()) + ':' + pad(new Date().getMinutes());
   const pastRows = prows.filter(r => String(r.date).slice(0, 16) <= nowStr), futureN = prows.length - pastRows.length;
   return `${banner()}
   <div class="top"><div class="pill"><button data-act="pOff" data-v="-1" aria-label="이전 기간">${icon('left')}</button><span class="lbl">${esc(p.name)}</span><button data-act="pOff" data-v="1" aria-label="다음 기간" ${ui.pOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${icon('right')}</button></div>
   <div class="row" style="gap:8px"><button class="icon-btn pri" data-act="addTx" aria-label="내역 추가">${icon('plus')}</button><button class="icon-btn" data-act="hide" aria-label="${ui.hide ? '금액 보이기' : '금액 가리기'}">${icon(ui.hide ? 'eyeoff' : 'eye')}</button><button class="icon-btn" data-act="reload" aria-label="새로 고침">${icon('refresh', ui.loading ? 'spin' : '')}</button></div></div>
-  <div class="card" style="margin-top:6px">
-    <div class="row between"><span class="small muted">현재 현금</span>${ui.pOff === 0 ? `<span class="badge money">오늘 지출 ${won(todayOut)}</span>` : ''}</div>
+  <div class="card flow" style="margin-top:6px">
+    <div class="row between"><span class="small muted">현재 현금</span>${ui.pOff === 0 && todayOut > 0 ? `<span class="badge money num">오늘 ${won(todayOut)}</span>` : ''}</div>
     <button class="cash-link" data-act="tab" data-v="assets" aria-label="자산 탭에서 통장·현금 보기"><span class="big money num${longCls(cashNow)}">${fmt(cashNow)}<small>원</small></span>${icon('right')}</button>
     ${cashList.length ? '' : '<p class="small muted" style="margin:2px 0 0">자산 탭에서 통장을 추가하세요</p>'}
     ${cashGoalLine(cashNow)}
+    <div class="small muted" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">${ui.pOff === 0 ? '이번 달 지출' : '지출'}</div>
+    ${cmpLine(cmp)}
+    ${topBudget}
+    ${paceChart(p, ui.pOff, ui.pOff === 0 ? st.budget : 0)}
     <div class="hero-tiles">
       <button class="hero-tile" data-act="tab" data-v="stats"><span class="small muted">수입</span><b class="money num in${longCls(sm.inc)}">${won(sm.inc)}</b></button>
       <button class="hero-tile" data-act="tab" data-v="stats"><span class="small muted">지출</span><b class="money num${longCls(sm.out)}">${won(sm.out)}</b></button>
     </div>
-    ${sm.out > 0 ? `<div class="small muted money num" style="margin-top:10px">카드 <b style="color:var(--ink)">${won(cardOut)}</b> · 통장·현금 <b style="color:var(--ink)">${won(cashOut)}</b></div>` : ''}
-    ${sm.xfer ? `<p class="small muted" style="margin:6px 0 0">이체 ${won(sm.xfer)} 제외</p>` : ''}
-    ${sm.foreign.length ? `<p class="small muted" style="margin:6px 0 0">해외 결제 ${sm.foreign.length}건 원화 확인 필요</p>` : ''}
+    ${sm.out > 0 || sm.xfer || sm.foreign.length ? `<div class="flow-meta small muted money num">${sm.out > 0 ? `<span>카드 <b>${won(cardOut)}</b> · 통장·현금 <b>${won(cashOut)}</b></span>` : ''}${sm.xfer ? `<span>이체 ${won(sm.xfer)} 제외</span>` : ''}${sm.foreign.length ? `<span>해외 ${sm.foreign.length}건 확인 필요</span>` : ''}</div>` : ''}
   </div>
+  <div class="card sec cal-card">${calGrid(p.s, p.e, { sel: selH, plan: ui.showPlan })}</div>
+  ${dayCard(selH, allow)}
   ${pendingCard()}
   ${budget}
   ${!st.onboardingHidden && nextTask ? `<div class="card sec row between" style="padding:12px 14px;gap:10px"><button class="row" style="flex:1;text-align:left;gap:10px" data-act="${nextTask[0]}"><span class="badge">${doneN}/3</span><span style="font-size:14px;font-weight:700">${nextTask[1]} ›</span></button><button class="icon-btn" style="border:0;background:none;width:40px;height:40px" data-act="hideOnb" aria-label="처음 할 일 닫기">${icon('x')}</button></div>` : ''}
   ${unknown.length ? `<button class="task sec" data-act="edit" data-id="${esc(unknown[0].id)}"><span class="ic" style="color:var(--warn)">${icon('search')}</span><span style="flex:1"><b>가게 이름 없는 내역 ${unknown.length}건</b></span>${icon('right')}</button>` : ''}
   <div class="card sec"><div class="row between" style="margin-bottom:6px"><h2>최근 내역</h2><button class="small text-btn" style="color:var(--accent);font-weight:600" data-act="tab" data-v="cal">전체 보기 ›</button></div>
-  <div class="list" style="margin-top:0">${grouped(pastRows, 12)}</div>
+  <div class="list" style="margin-top:0">${grouped(pastRows, 6)}</div>
   ${futureN ? `<button class="small muted" style="margin-top:10px;min-height:36px" data-act="tab" data-v="cal">앞 날짜 ${futureN}건 ›</button>` : ''}</div>`;
 };
 
@@ -522,24 +617,8 @@ V.cal = () => {
   const first = new Date(y, m, 1), startW = first.getDay(), dim = new Date(y, m + 1, 0).getDate();
   const byDay = {};
   for (const r of S.rows) { const d = String(r.date).slice(0, 10); if (d < s || d >= e || (r.currency || 'KRW') !== 'KRW') continue; const o = byDay[d] || (byDay[d] = { out: 0, inc: 0 }); if (r.kind === '수입') o.inc += r.amount; else o.out += sign(r) * r.amount; }
-  const t = today();
-  const plans = d => ui.showPlan && d >= t ? (S.settings.recurring || []).filter(x => Number(x.day) === parseD(d).getDate() || (Number(x.day) > dim && parseD(d).getDate() === dim)) : [];
-  let cells = [];
-  if (ui.calMode === 'month') {
-    for (let i = 0; i < startW; i++) cells.push(null);
-    for (let d = 1; d <= dim; d++) cells.push(ymd(new Date(y, m, d)));
-  } else {
-    const sd = parseD(ui.sel); const ws = new Date(sd.getFullYear(), sd.getMonth(), sd.getDate() - sd.getDay());
-    for (let i = 0; i < 7; i++) cells.push(ymd(new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + i)));
-  }
-  const grid = cells.map(d => {
-    if (!d) return '<div></div>';
-    const dt = parseD(d), o = byDay[d], hn = holiday(d), pl = plans(d);
-    const cls = ['d', dt.getDay() === 0 ? 'sun' : '', dt.getDay() === 6 ? 'sat' : '', d === t ? 'today' : '', d === ui.sel ? 'sel' : '', hn ? 'hol' : '', dt.getMonth() !== m ? 'out' : ''].join(' ');
-    const cFmt = n => n >= 1e6 ? Math.round(n / 1e4) + '만' : fmt(n);
-    return `<button class="${cls}" data-act="day" data-v="${d}" aria-label="${dt.getMonth() + 1}월 ${dt.getDate()}일"><span class="n">${dt.getDate()}</span>${hn ? `<span class="hn">${esc(hn)}</span>` : ''}
-      ${o && o.inc ? `<span class="p money num">+${cFmt(o.inc)}</span>` : ''}${o && o.out ? `<span class="o money num">-${cFmt(o.out)}</span>` : ''}${pl.length ? `<span class="plan">예정 ${pl.length}</span>` : ''}</button>`;
-  }).join('');
+  let gs = s, ge = e;
+  if (ui.calMode !== 'month') { const sd = parseD(ui.sel); const ws = new Date(sd.getFullYear(), sd.getMonth(), sd.getDate() - sd.getDay()); gs = ymd(ws); ge = ymd(new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + 7)); }
   return `${banner()}
   <div class="top" style="gap:8px"><div class="pill" style="flex:1;justify-content:space-between"><button data-act="calM" data-v="-1" aria-label="이전 달">${icon('left')}</button><span class="lbl">${y}년 ${m + 1}월</span><button data-act="calM" data-v="1" aria-label="다음 달">${icon('right')}</button></div>
    <button class="icon-btn pri" data-act="addTx" aria-label="내역 추가">${icon('plus')}</button><button class="icon-btn" data-act="today" aria-label="오늘로">${icon('cal')}</button></div>
@@ -547,7 +626,7 @@ V.cal = () => {
    <div style="padding:12px 0 12px 16px;border-left:1px solid var(--line)"><span class="muted small">지출</span><b class="money num" style="display:block;font-size:20px">${won(sm.out)}</b></div></div>
   <div class="row between" style="margin-top:14px;flex-wrap:wrap"><div class="seg"><button data-act="calMode" data-v="month" aria-pressed="${ui.calMode === 'month'}">월</button><button data-act="calMode" data-v="week" aria-pressed="${ui.calMode === 'week'}">주</button></div>
    <span class="row small muted">예정 표시 <button class="switch" role="switch" aria-checked="${ui.showPlan}" data-act="showPlan" aria-label="예정 표시"></button></span></div>
-  <div class="cal">${WD.map(w => `<div class="wd">${w}</div>`).join('')}${grid}</div>
+  <div class="card sec cal-card">${calGrid(gs, ge, { sel: ui.sel, plan: ui.showPlan, full: true })}</div>
   <div style="position:relative;margin-top:14px"><span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);display:flex;color:var(--sub);pointer-events:none">${icon('search')}</span><input class="inp" id="q" type="search" placeholder="가게, 분류, 메모로 찾기" value="${esc(ui.q)}" style="padding-left:46px"></div>
   <div id="cal-results">${calResultsHtml()}</div>`;
 };
