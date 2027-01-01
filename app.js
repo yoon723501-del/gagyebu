@@ -245,6 +245,56 @@ function sums(s, e) {
   }
   return o;
 }
+// ── 고정비(정기) 자동 매칭과 생활비·고정비 분리 ──
+// 이름(또는 '가게 이름에 들어가는 단어')의 핵심 단어가 가게·메모에 있는 지출만 한 항목에 한 건씩 연결한다.
+// 금액이 같으면 우선하고, 단어가 맞지 않으면 추측해서 붙이지 않는다.
+const REC_GENERIC = ['보험', '서비스', '휴대폰', '요금', '구독', '정기', '매달', '매월', '결제', '자동', '이체', '납부', '비용', '월'];
+function recKeywords(r) {
+  const norm = s => String(s == null ? '' : s).toLowerCase().replace(/[\s().,\/\\\-_·+]/g, '');
+  const toks = String(r.match || r.name || '').split(/[\s().,\/\\\-_·+]+/).map(norm).filter(t => t.length >= 2);
+  const core = toks.filter(t => !REC_GENERIC.includes(t));
+  if (core.length) return core;
+  const joined = toks.join('');
+  return joined.length >= 2 && joined.length <= 12 && !REC_GENERIC.includes(joined) ? [joined] : [];
+}
+function matchRecurring(items, rows) {
+  const norm = s => String(s == null ? '' : s).toLowerCase().replace(/[\s().,\/\\\-_·+]/g, '');
+  const cands = rows.filter(r => r.kind === '지출' && (r.currency || 'KRW') === 'KRW')
+    .map(r => ({ r, amt: Number(r.amount) || 0, hay: norm((r.merchant || '') + ' ' + (r.memo || '')) }));
+  const pairs = [];
+  items.forEach((it, i) => {
+    const kws = recKeywords(it), amt = Number(it.amount) || 0;
+    if (!kws.length) return;
+    cands.forEach((c, j) => {
+      const hit = kws.filter(k => c.hay.includes(k)).length;
+      if (!hit) return;
+      const diff = amt > 0 ? Math.abs(c.amt - amt) / amt : 1;
+      pairs.push({ i, j, score: hit * 1000 + (amt > 0 && c.amt === amt ? 5000 : 0) - Math.min(999, Math.round(diff * 100)) });
+    });
+  });
+  pairs.sort((a, b) => b.score - a.score || a.i - b.i || a.j - b.j);
+  const usedItem = new Set(), usedRow = new Set(), out = new Map();
+  for (const p of pairs) {
+    if (usedItem.has(p.i) || usedRow.has(p.j)) continue;
+    usedItem.add(p.i); usedRow.add(p.j); out.set(p.i, cands[p.j]);
+  }
+  return out;
+}
+function budgetSplit(rows, st, s, e, totalOut) {
+  const inP = r => { const d = String(r.date || '').slice(0, 10); return d >= s && d < e; };
+  const items = (st.recurring || []).filter(r => (r.kind || '지출') === '지출');
+  const fixedTotal = items.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+  const matched = matchRecurring(items, (rows || []).filter(inP));
+  const paidIdx = new Set(matched.keys());
+  let fixedPaid = 0; matched.forEach(c => { fixedPaid += c.amt; });
+  const fixedRemainCount = items.length - paidIdx.size;
+  const fixedRemainAmt = items.reduce((a, r, i) => a + (paidIdx.has(i) ? 0 : (Number(r.amount) || 0)), 0);
+  const budget = Math.max(0, Number(st.budget) || 0);
+  const varBudget = Math.max(0, budget - fixedTotal);
+  const varSpent = Math.max(0, (Number(totalOut) || 0) - fixedPaid);
+  const matchedList = [...matched.entries()].sort((a, b) => a[0] - b[0]).map(([i, c]) => ({ name: items[i].name, amount: Number(items[i].amount) || 0, merchant: c.r.merchant, paid: c.amt, date: String(c.r.date || '').slice(0, 10) }));
+  return { budget, fixedTotal, fixedPaid, fixedCount: items.length, fixedPaidCount: paidIdx.size, fixedRemainAmt, fixedRemainCount, varBudget, varSpent, matchedList };
+}
 const sortRows = rows => rows.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
 // 기준일 비교: 'YYYY-MM-DD'면 날짜만, 'YYYY-MM-DDTHH:MM'면 시·분까지 비교 (공백은 T로 통일)
 function assetSinceExcluded(sinceRaw, dateRaw) {
@@ -383,13 +433,31 @@ V.home = () => {
   const nextTask = firstOpen >= 0 ? tasks[firstOpen] : null;
   let budget = '';
   if (st.budget > 0 && ui.pOff === 0) {
-    const used = sm.out / st.budget, pct = Math.round(used * 100), left = st.budget - sm.out;
+    const bs = budgetSplit(S.rows, st, p.s, p.e, sm.out);
+    const used = sm.out / st.budget, pct = Math.round(used * 100);
     const daysLeft = Math.max(1, Math.ceil((p.end - new Date()) / 864e5));
     const stCls = used >= 1 ? 'over' : used >= .8 ? 'near' : '';
+    const vUsed = bs.varBudget > 0 ? bs.varSpent / bs.varBudget : (bs.varSpent > 0 ? 1 : 0);
+    const vCls = vUsed >= 1 ? 'over' : vUsed >= .8 ? 'near' : '';
+    const vLeft = bs.varBudget - bs.varSpent;
+    const elapsed = Math.max(0, Math.min(1, (new Date() - p.start) / (p.end - p.start)));
+    const fUsed = bs.fixedTotal > 0 ? bs.fixedPaid / bs.fixedTotal : 0;
+    const totalLine = bs.fixedCount
+      ? `총 <b>${won(st.budget)}</b> = 생활비 <b>${won(bs.varBudget)}</b> + 고정비 <b>${won(bs.fixedTotal)}</b>`
+      : `총 <b>${won(st.budget)}</b>`;
     budget = `<div class="card sec"><div class="row between"><div class="row" style="gap:8px"><h2>이번 달 예산</h2><span class="badge ${stCls}">${pct}% 사용</span></div><button class="small muted" data-act="budget">바꾸기</button></div>
-      <div style="margin:14px 0 12px">${left >= 0 ? `<b class="money num" style="font-size:26px;font-weight:800;letter-spacing:-.03em">${won(left)}</b> <span class="muted">남았어요</span>` : `<b class="money num" style="font-size:26px;font-weight:800;letter-spacing:-.03em;color:var(--red)">${won(-left)}</b> <span class="muted">넘었어요</span>`}</div>
-      <div class="bar ${stCls}" style="height:12px"><i style="width:${Math.min(100, used * 100).toFixed(1)}%"></i></div>
-      <div class="row between small" style="margin-top:10px"><span class="muted money">예산 ${won(st.budget)}</span><span class="money" style="font-weight:600;color:${left > 0 ? 'var(--accent)' : 'var(--red)'}">${left > 0 ? `하루 ${won(left / daysLeft)} 가능` : `${daysLeft}일 남음`}</span></div></div>`;
+      <p class="budget-total money num">${totalLine}</p>
+      <div class="gauge">
+        <div class="row between g-top"><span class="g-lbl">생활비 <span class="g-sub">(변동)</span></span><span class="money num g-val"><b>${won(bs.varSpent)}</b><span class="muted"> / ${won(bs.varBudget)}</span></span></div>
+        <div class="bar ${vCls}" role="img" aria-label="생활비 게이지 ${Math.round(vUsed * 100)}%, 오늘 페이스 ${Math.round(elapsed * 100)}%" style="height:12px"><i style="width:${Math.min(100, vUsed * 100).toFixed(1)}%"></i><span class="pace" style="left:${(elapsed * 100).toFixed(1)}%"></span></div>
+        <div class="row between small g-meta"><span class="muted money num">${vLeft >= 0 ? `남은 ${won(vLeft)}` : `<b style="color:var(--red)">${won(-vLeft)} 초과</b>`}</span><span class="money num" style="font-weight:600;color:${vLeft > 0 ? 'var(--accent)' : 'var(--red)'}">${vLeft > 0 ? `하루 ${won(vLeft / daysLeft)} 가능` : `${daysLeft}일 남음`}</span></div>
+      </div>${bs.fixedCount ? `
+      <div class="gauge">
+        <div class="row between g-top"><span class="g-lbl">고정비 <span class="g-sub">(정기)</span></span><span class="money num g-val"><b>${won(bs.fixedPaid)}</b><span class="muted"> / ${won(bs.fixedTotal)}</span></span></div>
+        <div class="bar fixed" role="img" aria-label="고정비 게이지 ${Math.round(fUsed * 100)}%, ${bs.fixedPaidCount}/${bs.fixedCount}건 납부" style="height:12px"><i style="width:${Math.min(100, fUsed * 100).toFixed(1)}%"></i></div>
+        <div class="row between small g-meta"><span class="muted money num">${bs.fixedPaidCount}/${bs.fixedCount}건 납부</span><span class="money num muted">${bs.fixedRemainCount ? `남은 ${bs.fixedRemainCount}건 ${won(bs.fixedRemainAmt)}` : '모두 납부했어요'}</span></div>
+      </div>` : ''}
+    </div>`;
   }
   return `${banner()}${pendingCard()}
   <div class="top"><div class="pill"><button data-act="pOff" data-v="-1" aria-label="이전 기간">${icon('left')}</button><span class="lbl">${esc(p.name)}</span><button data-act="pOff" data-v="1" aria-label="다음 기간" ${ui.pOff >= 0 ? 'disabled style="opacity:.3"' : ''}>${icon('right')}</button></div>
@@ -826,6 +894,7 @@ function openRecurring(id) {
   const list = S.settings.recurring || [], r = Object.assign({ id: '', name: '', amount: 0, day: 1, kind: '지출', category: '생활·주거' }, list.find(x => x.id === id) || {});
   sheet(`<div class="row between"><h2>${id ? '고정 지출 고치기' : '반복 이체·고정 지출'}</h2><button class="icon-btn" data-act="close" aria-label="닫기" style="border:0;background:none">${icon('x')}</button></div>
    <label class="field"><span>이름</span><input class="inp" id="r-name" value="${esc(r.name)}" placeholder="예: 월세, 넷플릭스"></label>
+   <label class="field"><span>가게 이름에 들어가는 단어 (선택)</span><input class="inp" id="r-match" value="${esc(r.match || '')}" placeholder="이름이 다를 때 (예: 이은주)"></label>
    <label class="field"><span>금액</span><input class="inp num" id="r-amt" inputmode="numeric" value="${r.amount ? fmt(r.amount) : ''}"></label>
    <label class="field"><span>매달 며칠</span><select class="inp" id="r-day">${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${Number(r.day) === i + 1 ? 'selected' : ''}>${i + 1}일</option>`).join('')}</select></label>
    <label class="field"><span>분류</span><select class="inp" id="r-cat">${(S.cats || DEFAULT_CATS).map(c => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
@@ -833,7 +902,7 @@ function openRecurring(id) {
     moneyInput(el.querySelector('#r-amt'));
     el.querySelector('#r-save').onclick = () => {
       const cat = el.querySelector('#r-cat').value;
-      const n = { id: r.id || 'r' + Date.now().toString(36), name: el.querySelector('#r-name').value.trim() || '고정 지출', amount: numVal(el.querySelector('#r-amt')), day: Number(el.querySelector('#r-day').value), kind: cat === '이체' ? '이체' : cat === '수입' ? '수입' : '지출', category: cat };
+      const n = { id: r.id || 'r' + Date.now().toString(36), name: el.querySelector('#r-name').value.trim() || '고정 지출', match: el.querySelector('#r-match').value.trim(), amount: numVal(el.querySelector('#r-amt')), day: Number(el.querySelector('#r-day').value), kind: cat === '이체' ? '이체' : cat === '수입' ? '수입' : '지출', category: cat };
       closeSheet(); saveSettings({ recurring: list.filter(x => x.id !== n.id).concat([n]) }, '저장했어요');
     };
     const d = el.querySelector('#r-del'); if (d) d.onclick = () => { closeSheet(); saveSettings({ recurring: list.filter(x => x.id !== id) }, '삭제했어요'); };
